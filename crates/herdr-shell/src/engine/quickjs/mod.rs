@@ -1075,6 +1075,7 @@ mod code_cache;
 mod overlay;
 pub(crate) mod sandbox;
 mod scheduler;
+pub(crate) use scheduler::flush_deferred_render_drain;
 
 pub(crate) fn cancel_policy_tasks(policy: &Rc<Policy>) {
     scheduler::cancel_policy(policy);
@@ -2571,15 +2572,21 @@ impl ShellRuntime {
             application.clone(),
         );
         let instance = match self.construct(view_type) {
-            Ok(instance) => instance,
+            Ok(instance) => {
+                scheduler::drain_runtime_jobs(self, window, cx);
+                instance
+            }
             Err(error) => {
+                scheduler::drain_runtime_jobs(self, window, cx);
                 if let Some(application) = application {
                     self.release_application_generation(&application, cx);
                 }
                 return Err(error);
             }
         };
-        if let Err(error) = self.initialize(&instance, None) {
+        let initialized = self.initialize(&instance, None);
+        scheduler::drain_runtime_jobs(self, window, cx);
+        if let Err(error) = initialized {
             if let Some(application) = application {
                 self.release_application_generation(&application, cx);
             }
@@ -2621,8 +2628,12 @@ impl ShellRuntime {
             application.clone(),
         );
         let object = match self.construct(view_type) {
-            Ok(object) => object,
+            Ok(object) => {
+                scheduler::drain_runtime_jobs(self, window, cx);
+                object
+            }
             Err(error) => {
+                scheduler::drain_runtime_jobs(self, window, cx);
                 if let Some(application) = application {
                     self.release_application_generation(&application, cx);
                 }
@@ -2644,6 +2655,7 @@ impl ShellRuntime {
         );
         let initialized = self.initialize(&object, None);
         let nested = self.flush_pending_nested_views(window, cx);
+        scheduler::drain_runtime_jobs(self, window, cx);
         if let Err(error) = initialized.and(nested) {
             if let Some(application) = application {
                 self.release_application_generation(&application, cx);
@@ -3246,8 +3258,12 @@ impl ShellRuntime {
             application.clone(),
         );
         let object = match self.construct(view_type) {
-            Ok(object) => object,
+            Ok(object) => {
+                scheduler::drain_runtime_jobs(self, window, cx);
+                object
+            }
             Err(error) => {
+                scheduler::drain_runtime_jobs(self, window, cx);
                 if let Some(application) = application {
                     self.release_application_generation(&application, cx);
                 }
@@ -3256,6 +3272,7 @@ impl ShellRuntime {
         };
         let initialized = self.initialize(&object, None);
         let nested = self.flush_pending_nested_views(window, cx);
+        scheduler::drain_runtime_jobs(self, window, cx);
         if let Err(error) = initialized.and(nested) {
             if let Some(application) = application {
                 self.release_application_generation(&application, cx);
@@ -3429,7 +3446,14 @@ impl ShellRuntime {
                 self.callbacks.borrow_mut().abort();
                 self.arena.borrow_mut().reset();
                 if let Some(view) = view {
-                    scheduler::drain_after_render(self, view, policy, window, cx);
+                    scheduler::drain_after_render(
+                        self,
+                        view,
+                        policy,
+                        object.application_generation(),
+                        window,
+                        cx,
+                    );
                 }
                 return Err(error);
             }
@@ -3455,7 +3479,14 @@ impl ShellRuntime {
         // the last path it belongs on. It costs one check when nothing is
         // queued, which is the usual case.
         if let Some(view) = view {
-            scheduler::drain_after_render(self, view, policy, window, cx);
+            scheduler::drain_after_render(
+                self,
+                view,
+                policy,
+                object.application_generation(),
+                window,
+                cx,
+            );
         }
 
         Ok(snapshot)
@@ -11836,6 +11867,7 @@ export default class BrokenChild extends View {
                 &runtime,
                 parent_entity.clone(),
                 crate::policy::default(),
+                None,
                 window,
                 cx,
             )
