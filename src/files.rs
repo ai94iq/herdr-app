@@ -518,6 +518,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn git_starts_through_the_no_window_helper() {
+        let source = include_str!("files.rs");
+        let body = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
+        assert!(!body.contains("process::Command::new(\"git\")"), "start git through crate::spawn::command");
+    }
+
+    #[test]
     fn source_revisions_survive_closed_copies_and_rescan_invalidates_all() {
         let (_, changes) = async_channel::unbounded();
         let events = FileEvents {
