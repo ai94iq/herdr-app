@@ -520,8 +520,8 @@ mod tests {
     #[test]
     fn git_starts_through_the_no_window_helper() {
         let source = include_str!("files.rs");
-        let body = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
-        assert!(!body.contains("process::Command::new(\"git\")"), "start git through crate::spawn::command");
+        let body = &source[..source.find("mod tests {").unwrap()];
+        assert!(!body.contains("Command::new(\"git\")"), "start git through crate::spawn::command");
     }
 
     #[test]
