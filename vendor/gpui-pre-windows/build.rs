@@ -9,6 +9,18 @@ fn main() {
         #[cfg(not(debug_assertions))]
         compile_shaders();
     }
+    #[cfg(not(target_os = "windows"))]
+    copy_prebuilt_shaders();
+}
+
+#[cfg(not(target_os = "windows"))]
+fn copy_prebuilt_shaders() {
+    println!("cargo:rerun-if-env-changed=HERDR_PREBUILT_SHADERS");
+    if let Ok(path) = std::env::var("HERDR_PREBUILT_SHADERS") {
+        println!("cargo:rerun-if-changed={path}");
+        let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("shaders_bytes.rs");
+        std::fs::copy(&path, out).expect("Failed to copy HERDR_PREBUILT_SHADERS");
+    }
 }
 
 #[cfg(all(target_os = "windows", not(debug_assertions)))]
