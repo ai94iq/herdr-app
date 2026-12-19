@@ -79,19 +79,52 @@ pub enum Target {
     File(PathBuf),
 }
 
-const URL_SCHEMES: [&str; 5] = ["http", "https", "mailto", "vscode", "cursor"];
-const RUNNABLE_EXTENSIONS: [&str; 10] = ["exe", "bat", "cmd", "com", "ps1", "vbs", "js", "msi", "lnk", "scr"];
+const SLASHED_SCHEMES: [&str; 4] = ["http", "https", "vscode", "cursor"];
+const DOCUMENT_EXTENSIONS: [&str; 21] = [
+    "txt", "md", "log", "json", "yaml", "yml", "toml", "csv", "pdf",
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "rs", "go", "c", "h", "cpp", "hpp",
+];
 
 /// Only web, mail and editor links go to the system handler; other schemes can run code or change settings.
 fn allowed_native_url(url: &str) -> bool {
-    url.split_once(':').is_some_and(|(scheme, _)| URL_SCHEMES.iter().any(|s| scheme.eq_ignore_ascii_case(s)))
+    let Some((scheme, rest)) = url.split_once(':') else { return false };
+    if scheme.eq_ignore_ascii_case("mailto") {
+        return !rest.is_empty();
+    }
+    rest.starts_with("//") && SLASHED_SCHEMES.iter().any(|s| scheme.eq_ignore_ascii_case(s))
 }
 
-/// Windows ignores trailing dots and spaces in a file name, so `tool.exe .` still runs `tool.exe`.
-fn is_runnable(path: &Path) -> bool {
+/// Plain text, images, PDFs and source files: types whose default handler
+/// shows them. Windows ignores trailing dots and spaces in a file name.
+fn is_document(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else { return false };
     let ext = Path::new(name.trim_end_matches(['.', ' '])).extension().and_then(|e| e.to_str());
-    ext.is_some_and(|ext| RUNNABLE_EXTENSIONS.iter().any(|r| ext.eq_ignore_ascii_case(r))) && !path.is_dir()
+    ext.is_some_and(|ext| DOCUMENT_EXTENSIONS.iter().any(|d| ext.eq_ignore_ascii_case(d)))
+}
+
+/// The real path behind links, short names and junctions, on a local drive only.
+fn local_canonical(path: &Path) -> Option<PathBuf> {
+    let real = std::fs::canonicalize(path).ok()?;
+    if !cfg!(windows) {
+        return Some(real);
+    }
+    let text = real.to_str()?;
+    let local = text.strip_prefix(r"\\?\").unwrap_or(text);
+    let bytes = local.as_bytes();
+    let on_drive = bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\';
+    on_drive.then(|| PathBuf::from(local))
+}
+
+/// A folder or document opens as itself; anything else opens its folder.
+/// A Windows name with ':' names a data stream, so it opens its folder too.
+fn open_file(path: &Path) -> Option<Target> {
+    let names_stream = cfg!(windows) && path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains(':'));
+    let path = if names_stream { path.parent()? } else { path };
+    let real = local_canonical(path)?;
+    if real.is_dir() || is_document(&real) {
+        return Some(Target::File(real));
+    }
+    real.parent().filter(|dir| !dir.as_os_str().is_empty()).map(|dir| Target::File(dir.to_path_buf()))
 }
 
 fn allowed_target(target: Target) -> Option<Target> {
@@ -101,12 +134,12 @@ fn allowed_target(target: Target) -> Option<Target> {
     }
 }
 
-/// What the system opens for a target: refused URL schemes give none, and a
-/// program or script opens its folder instead of running.
+/// What the system opens for a target: refused URL schemes and remote paths
+/// give none, and only documents and folders open as themselves.
 fn open_target(target: &Target) -> Option<Target> {
     match allowed_target(target.clone())? {
-        Target::File(path) if is_runnable(&path) => path.parent().map(|dir| Target::File(dir.to_path_buf())),
-        allowed => Some(allowed),
+        Target::File(path) => open_file(&path),
+        url => Some(url),
     }
 }
 
@@ -593,36 +626,54 @@ mod tests {
 
     #[test]
     fn only_allowed_url_schemes_open() {
-        for url in ["https://example.com", "HTTP://example.com", "mailto:a@example.com"] {
+        for url in ["https://example.com", "HTTP://example.com", "mailto:a@example.com", "VSCODE://file/a.rs"] {
             assert_eq!(resolve(url, None, true).native, Some(Target::Url(url.into())), "{url}");
         }
-        let notepad = resolve("file:///C:/Windows/System32/notepad.exe", None, false).native;
-        let opened = notepad.as_ref().and_then(open_target);
-        assert!(!matches!(opened, Some(Target::Url(_))) && opened.is_none_or(|t| t != Target::File(r"C:\Windows\System32\notepad.exe".into())));
+        for url in ["javascript:alert(1)", "ms-settings:display", "vbscript:msgbox", "foo:bar", r"https:\\evil\x", "mailto:", " https://example.com"] {
+            assert!(!allowed_native_url(url), "{url}");
+        }
         for url in ["javascript:alert(1)", "ms-settings:display", "vbscript:msgbox", "foo:bar"] {
             assert_eq!(resolve(url, None, true).native, None, "{url}");
-            assert!(!allowed_native_url(url), "{url}");
         }
         assert_eq!(resolve_guest_url("javascript:alert(1)", |_| panic!("not a file")).native, None);
         assert!(!allowed_native_url("file:///C:/Windows/System32/notepad.exe"));
+        let notepad = resolve("file:///C:/Windows/System32/notepad.exe", None, false).native;
+        if cfg!(windows) {
+            assert_eq!(notepad.as_ref().and_then(open_target), Some(Target::File(r"C:\Windows\System32".into())));
+        } else {
+            assert_eq!(notepad, None);
+        }
     }
 
     #[test]
-    fn executable_files_open_their_folder() {
-        let dir = std::env::temp_dir().join(format!("herdr-exe-link-{}", std::process::id()));
-        let folder = dir.join("three.js");
-        std::fs::create_dir_all(&folder).unwrap();
-        let exe = dir.join("tool.EXE");
-        std::fs::write(&exe, "").unwrap();
-        let spelled = |suffix: &str| resolve(&format!("{}{suffix}", exe.display()), None, false).native;
-        let natives = [spelled(""), spelled(" "), spelled(".")];
-        let folder_opened = open_target(&resolve(folder.to_str().unwrap(), None, false).native.unwrap());
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(natives[0], Some(Target::File(exe.clone())));
-        for native in natives.into_iter().flatten() {
-            assert_eq!(open_target(&native), Some(Target::File(dir.clone())), "{native:?}");
+    fn only_documents_open_natively() {
+        let dir = std::env::temp_dir().join(format!("herdr-open-file-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("three.js")).unwrap();
+        for name in ["tool.exe", "x.hta", "x.url", "noext", "notes.TXT"] {
+            std::fs::write(dir.join(name), "").unwrap();
         }
-        assert_eq!(folder_opened, Some(Target::File(folder)));
+        let real = std::fs::canonicalize(&dir).map(|p| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\"))).unwrap();
+        let opened = |name: &str| open_target(&Target::File(dir.join(name)));
+        let folder = Some(Target::File(real.clone()));
+        let cases = [opened("tool.exe"), opened("tool.exe "), opened("tool.exe."), opened("x.hta"), opened("x.url"), opened("noext")];
+        let document = opened("notes.TXT");
+        let js_folder = opened("three.js");
+        let streams = [opened("tool.exe::$DATA"), opened("tool.exe:s")];
+        std::fs::remove_dir_all(&dir).unwrap();
+        for (index, case) in cases.into_iter().enumerate() {
+            assert_eq!(case, folder, "case {index}");
+        }
+        assert_eq!(document, Some(Target::File(real.join("notes.TXT"))));
+        assert_eq!(js_folder, Some(Target::File(real.join("three.js"))));
+        if cfg!(windows) {
+            assert_eq!(streams, [folder.clone(), folder]);
+        }
+    }
+
+    #[test]
+    fn remote_and_bare_paths_never_open() {
+        assert_eq!(open_target(&Target::File(r"\\server\share\notes.txt".into())), None);
+        assert_eq!(open_target(&Target::File("missing-tool.exe".into())), None);
     }
 
     #[test]

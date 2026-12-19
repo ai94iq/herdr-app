@@ -811,7 +811,11 @@ impl TerminalView {
                     Stream::Data(bytes) => {
                         g.vt.allow_clipboard_write(settings.clipboard_write);
                         g.vt.write(&bytes);
-                        let [clipboard, primary] = g.vt.take_clipboard().map(|text| text.filter(|_| clipboard_allowed));
+                        let [clipboard, primary] = g.vt.take_clipboard();
+                        if !clipboard_allowed && (clipboard.is_some() || primary.is_some()) {
+                            tracing::debug!("dropped a clipboard write from a pane that is not focused");
+                        }
+                        let [clipboard, primary] = [clipboard, primary].map(|text| text.filter(|_| clipboard_allowed));
                         if let Some(text) = clipboard {
                             cx.write_to_clipboard(ClipboardItem::new_string(text));
                         }
