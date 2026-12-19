@@ -79,10 +79,10 @@ pub enum Target {
     File(PathBuf),
 }
 
-const URL_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
+const URL_SCHEMES: [&str; 5] = ["http", "https", "mailto", "vscode", "cursor"];
 const RUNNABLE_EXTENSIONS: [&str; 10] = ["exe", "bat", "cmd", "com", "ps1", "vbs", "js", "msi", "lnk", "scr"];
 
-/// Only web and mail links go to the system handler; other schemes can run code or change settings.
+/// Only web, mail and editor links go to the system handler; other schemes can run code or change settings.
 fn allowed_native_url(url: &str) -> bool {
     url.split_once(':').is_some_and(|(scheme, _)| URL_SCHEMES.iter().any(|s| scheme.eq_ignore_ascii_case(s)))
 }
@@ -94,13 +94,19 @@ fn is_runnable(path: &Path) -> bool {
     ext.is_some_and(|ext| RUNNABLE_EXTENSIONS.iter().any(|r| ext.eq_ignore_ascii_case(r))) && !path.is_dir()
 }
 
-/// The target a click may hand to the system: refused URL schemes give none,
-/// and a program or script opens its folder instead of running.
-fn safe_target(target: Target) -> Option<Target> {
+fn allowed_target(target: Target) -> Option<Target> {
     match target {
         Target::Url(url) => allowed_native_url(&url).then_some(Target::Url(url)),
-        Target::File(path) if is_runnable(&path) => path.parent().map(|dir| Target::File(dir.to_path_buf())),
         file => Some(file),
+    }
+}
+
+/// What the system opens for a target: refused URL schemes give none, and a
+/// program or script opens its folder instead of running.
+fn open_target(target: &Target) -> Option<Target> {
+    match allowed_target(target.clone())? {
+        Target::File(path) if is_runnable(&path) => path.parent().map(|dir| Target::File(dir.to_path_buf())),
+        allowed => Some(allowed),
     }
 }
 
@@ -138,7 +144,7 @@ pub fn resolve(link: &str, cwd: Option<&Path>, remote: bool) -> Resolved {
     } else {
         (None, without_suffix(link, true), None)
     };
-    let native = native.and_then(safe_target);
+    let native = native.and_then(allowed_target);
     Resolved { raw: link.to_owned(), spelling_end: spelling.len(), remote, native, guest, guest_file }
 }
 
@@ -247,11 +253,11 @@ fn resolve_guest_url(link: &str, paths: impl FnOnce(&Path) -> Result<(PathBuf, P
             && let Ok((host, guest)) = paths(&path)
             && host.exists()
         {
-            resolved.native = safe_target(Target::File(host));
+            resolved.native = allowed_target(Target::File(host));
             resolved.guest_file = Some(guest);
         }
     } else {
-        resolved.native = safe_target(Target::Url(link.to_owned()));
+        resolved.native = allowed_target(Target::Url(link.to_owned()));
     }
     resolved
 }
@@ -498,7 +504,7 @@ where
 
 /// Hands the target to the system's default handler.
 pub fn open(target: &Target) {
-    let Some(target) = safe_target(target.clone()) else {
+    let Some(target) = open_target(target) else {
         tracing::warn!("refused to open a link with an unsupported scheme");
         return;
     };
@@ -586,12 +592,13 @@ mod tests {
     }
 
     #[test]
-    fn only_web_and_mail_urls_open() {
+    fn only_allowed_url_schemes_open() {
         for url in ["https://example.com", "HTTP://example.com", "mailto:a@example.com"] {
             assert_eq!(resolve(url, None, true).native, Some(Target::Url(url.into())), "{url}");
         }
         let notepad = resolve("file:///C:/Windows/System32/notepad.exe", None, false).native;
-        assert!(!matches!(notepad, Some(Target::Url(_))) && notepad.is_none_or(|t| t != Target::File("C:/Windows/System32/notepad.exe".into())));
+        let opened = notepad.as_ref().and_then(open_target);
+        assert!(!matches!(opened, Some(Target::Url(_))) && opened.is_none_or(|t| t != Target::File(r"C:\Windows\System32\notepad.exe".into())));
         for url in ["javascript:alert(1)", "ms-settings:display", "vbscript:msgbox", "foo:bar"] {
             assert_eq!(resolve(url, None, true).native, None, "{url}");
             assert!(!allowed_native_url(url), "{url}");
@@ -609,14 +616,33 @@ mod tests {
         std::fs::write(&exe, "").unwrap();
         let spelled = |suffix: &str| resolve(&format!("{}{suffix}", exe.display()), None, false).native;
         let natives = [spelled(""), spelled(" "), spelled(".")];
-        let folder_native = resolve(folder.to_str().unwrap(), None, false).native;
+        let folder_opened = open_target(&resolve(folder.to_str().unwrap(), None, false).native.unwrap());
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(natives[0], Some(Target::File(dir.clone())));
-        for native in natives {
-            assert!(native.is_none() || native == Some(Target::File(dir.clone())), "{native:?}");
+        assert_eq!(natives[0], Some(Target::File(exe.clone())));
+        for native in natives.into_iter().flatten() {
+            assert_eq!(open_target(&native), Some(Target::File(dir.clone())), "{native:?}");
         }
-        assert_eq!(safe_target(Target::File(exe.clone())), Some(Target::File(dir.clone())));
-        assert_eq!(folder_native, Some(Target::File(folder)));
+        assert_eq!(folder_opened, Some(Target::File(folder)));
+    }
+
+    #[test]
+    fn mods_get_the_real_exe_path() {
+        let dir = std::env::temp_dir().join(format!("herdr-exe-mod-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("tool.exe");
+        std::fs::write(&exe, "").unwrap();
+        let active = vec![("runner".into(), rules(json!([{"kind":"file", "pattern":r"\.exe$"}])))];
+        let hit = resolve(exe.to_str().unwrap(), None, false).click(&active);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(hit.unwrap().handlers[0].1["path"], json!(exe.to_str()));
+    }
+
+    #[test]
+    fn editor_urls_open_natively() {
+        for url in ["vscode://file/C:/a.rs", "CURSOR://file/a.rs"] {
+            assert_eq!(resolve(url, None, true).native, Some(Target::Url(url.into())), "{url}");
+        }
+        assert_eq!(resolve("tel:12345", None, true).native, None);
     }
 
     #[test]
@@ -1079,7 +1105,7 @@ mod tests {
             let range = find(&text, text.find(url).unwrap()).unwrap();
             assert_eq!(&text[range.clone()], url);
             let expected = match url.strip_prefix("file:///") {
-                Some(_) if cfg!(windows) => Some(Target::File(r"C:\Windows\System32".into())),
+                Some(path) if cfg!(windows) => Some(Target::File(path.replace('/', "\\").into())),
                 Some(_) => None,
                 None => Some(Target::Url(url.into())),
             };
@@ -1097,7 +1123,7 @@ mod tests {
             let at = text.find(url).unwrap();
             let range = find(&text, at).unwrap();
             assert_eq!(&text[range.clone()], url);
-            assert_eq!(native_target(&text[range], None), None);
+            assert_eq!(native_target(&text[range], None), Some(Target::Url(url.into())));
         }
     }
 
