@@ -17,13 +17,14 @@ fn zig_target(target: &str) -> &'static str {
     }
 }
 
-/// The `.version` in build.zig.zon. Passing it as `-Dversion-string` keeps Ghostty's git
-/// detection from rejecting a local tag such as `herdr-local-1.4` on the vendored commit.
+/// The `.version` in build.zig.zon.
 fn zon_version(src: &std::path::Path) -> String {
     let zon = std::fs::read_to_string(src.join("build.zig.zon")).expect("vendor/ghostty/build.zig.zon");
     zon.lines()
-        .find_map(|line| line.trim().strip_prefix(".version = \""))
-        .and_then(|rest| rest.split('"').next())
+        .find_map(|line| {
+            let value = line.trim().strip_prefix(".version")?.trim_start().strip_prefix('=')?;
+            value.trim().strip_prefix('"')?.split('"').next()
+        })
         .expect("no .version in build.zig.zon")
         .to_owned()
 }
@@ -41,6 +42,7 @@ fn main() {
         println!("cargo:rerun-if-changed={}", src.join(path).display());
     }
     println!("cargo:rerun-if-env-changed=ZIG");
+    println!("cargo:rerun-if-env-changed=ZIG_LIBC");
 
     let zig = std::env::var("ZIG").unwrap_or_else(|_| "zig".into());
     let status = Command::new(&zig)

@@ -146,8 +146,9 @@ See the [command reference](docs/commands.md) for arguments.
 
 For bugs, mod API requests and code contributions, see [Contributing](CONTRIBUTING.md).
 
-Clone this repo with its submodules. Use Rust 1.95.0 and Zig 0.16.0, the versions used in [CI](.github/workflows/ci.yml).
+Clone this repo with its submodules. Use Rust 1.95.0 and Zig 0.17.1, the versions used in [CI](.github/workflows/ci.yml).
 Linux needs the development packages listed in that workflow.
+Cross builds export `ZIG_LIBC`: a libc file in the Zig 0.17 format, with `cc_dir` in place of `gcc_dir`, plus `darwin_sdk_dir`.
 
 ```sh
 git clone --recurse-submodules https://github.com/herdrdev/herdr-app.git
