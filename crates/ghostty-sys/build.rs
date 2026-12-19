@@ -17,6 +17,17 @@ fn zig_target(target: &str) -> &'static str {
     }
 }
 
+/// The `.version` in build.zig.zon. Passing it as `-Dversion-string` keeps Ghostty's git
+/// detection from rejecting a local tag such as `herdr-local-1.4` on the vendored commit.
+fn zon_version(src: &std::path::Path) -> String {
+    let zon = std::fs::read_to_string(src.join("build.zig.zon")).expect("vendor/ghostty/build.zig.zon");
+    zon.lines()
+        .find_map(|line| line.trim().strip_prefix(".version = \""))
+        .and_then(|rest| rest.split('"').next())
+        .expect("no .version in build.zig.zon")
+        .to_owned()
+}
+
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let src = manifest
@@ -38,12 +49,13 @@ fn main() {
         // xcodebuild, and with only the Command Line Tools /usr/bin/xcodebuild exists but fails.
         .args(["build", "-Demit-lib-vt", "-Demit-xcframework=false", "-Doptimize=ReleaseFast"])
         .arg(format!("-Dtarget={}", zig_target(&std::env::var("TARGET").unwrap())))
+        .arg(format!("-Dversion-string={}", zon_version(&src)))
         .arg("--prefix")
         .arg(out.join("zig-out"))
         .arg("--cache-dir")
         .arg(out.join("zig-cache"))
         .status()
-        .unwrap_or_else(|e| panic!("cannot run {zig:?} (Zig 0.16 required): {e}"));
+        .unwrap_or_else(|e| panic!("cannot run {zig:?} (Zig 0.17 required): {e}"));
     assert!(status.success(), "zig build of libghostty-vt failed: {status}");
 
     // Only the static archive in the search path, so the linker can't pick the shared one.
