@@ -1378,6 +1378,15 @@ mod tests {
     }
 
     #[test]
+    fn focused_only_clipboard_defaults_on() {
+        let default = Settings::compose(&Person::default(), &crate::layout::Look::default(), true);
+        assert!(default.clipboard_write_focused_only);
+        let off: Person = serde_json::from_str(r#"{"clipboard_write_focused_only":false}"#).unwrap();
+        assert!(!Settings::compose(&off, &crate::layout::Look::default(), true).clipboard_write_focused_only);
+        assert_eq!(serde_json::to_value(off).unwrap()["clipboard_write_focused_only"], false);
+    }
+
+    #[test]
     fn program_clipboard_writes_default_on_and_can_be_disabled() {
         let default: Person = serde_json::from_str("{}").unwrap();
         assert!(default.clipboard_write);
@@ -1421,7 +1430,7 @@ mod tests {
     /// settings.json key.
     #[test]
     fn the_guide_explains_every_setting() {
-        let all = Person { core: Some(String::new()), wsl: Some(String::new()), shell: Some(String::new()), font: Some(String::new()), font_size: Some(1.0), font_weight: Some(400), font_weight_bold: Some(700), ui_font: Some(String::new()), telemetry: false, clipboard_write: false, copy_on_select: false, appearance: Appearance::Light, updates: UpdateMode::Off, notifications: NotificationDelivery::System, theme: Some(crate::layout::ThemeChoice::One(String::new())), colors: [("text".into(), String::new())].into(), layouts: serde_json::json!({"example":{"compact":true}}), ..Person::default() };
+        let all = Person { core: Some(String::new()), wsl: Some(String::new()), shell: Some(String::new()), font: Some(String::new()), font_size: Some(1.0), font_weight: Some(400), font_weight_bold: Some(700), ui_font: Some(String::new()), telemetry: false, clipboard_write: false, clipboard_write_focused_only: false, copy_on_select: false, appearance: Appearance::Light, updates: UpdateMode::Off, notifications: NotificationDelivery::System, theme: Some(crate::layout::ThemeChoice::One(String::new())), colors: [("text".into(), String::new())].into(), layouts: serde_json::json!({"example":{"compact":true}}), ..Person::default() };
         let keys: Vec<String> = serde_json::to_value(&all).unwrap().as_object().unwrap().keys().cloned().collect();
         let guide = include_str!("../defaults/AGENTS.md");
         let section = guide.split("## The person").nth(1).and_then(|s| s.split("\n## ").next()).unwrap_or_default();

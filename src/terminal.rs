@@ -4567,7 +4567,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn clipboard_writes_need_focus_when_set(cx: &mut gpui::TestAppContext) {
+    fn clipboard_writes_need_focus(cx: &mut gpui::TestAppContext) {
         use gpui::*;
         let original = crate::settings::get();
         let terminal = cx.new(|cx| super::TerminalView::attach(crate::hc::offline(), "t1".into(), (20, 3), cx));
