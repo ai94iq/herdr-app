@@ -87,8 +87,11 @@ fn allowed_native_url(url: &str) -> bool {
     url.split_once(':').is_some_and(|(scheme, _)| URL_SCHEMES.iter().any(|s| scheme.eq_ignore_ascii_case(s)))
 }
 
+/// Windows ignores trailing dots and spaces in a file name, so `tool.exe .` still runs `tool.exe`.
 fn is_runnable(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|ext| RUNNABLE_EXTENSIONS.iter().any(|r| ext.eq_ignore_ascii_case(r)))
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else { return false };
+    let ext = Path::new(name.trim_end_matches(['.', ' '])).extension().and_then(|e| e.to_str());
+    ext.is_some_and(|ext| RUNNABLE_EXTENSIONS.iter().any(|r| ext.eq_ignore_ascii_case(r))) && !path.is_dir()
 }
 
 /// The target a click may hand to the system: refused URL schemes give none,
@@ -583,7 +586,7 @@ mod tests {
     }
 
     #[test]
-    fn native_urls_allow_only_web_and_mail_schemes() {
+    fn only_web_and_mail_urls_open() {
         for url in ["https://example.com", "HTTP://example.com", "mailto:a@example.com"] {
             assert_eq!(resolve(url, None, true).native, Some(Target::Url(url.into())), "{url}");
         }
@@ -594,17 +597,26 @@ mod tests {
             assert!(!allowed_native_url(url), "{url}");
         }
         assert_eq!(resolve_guest_url("javascript:alert(1)", |_| panic!("not a file")).native, None);
+        assert!(!allowed_native_url("file:///C:/Windows/System32/notepad.exe"));
     }
 
     #[test]
     fn executable_files_open_their_folder() {
         let dir = std::env::temp_dir().join(format!("herdr-exe-link-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let folder = dir.join("three.js");
+        std::fs::create_dir_all(&folder).unwrap();
         let exe = dir.join("tool.EXE");
         std::fs::write(&exe, "").unwrap();
-        let native = resolve(exe.to_str().unwrap(), None, false).native;
+        let spelled = |suffix: &str| resolve(&format!("{}{suffix}", exe.display()), None, false).native;
+        let natives = [spelled(""), spelled(" "), spelled(".")];
+        let folder_native = resolve(folder.to_str().unwrap(), None, false).native;
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(native, Some(Target::File(dir)));
+        assert_eq!(natives[0], Some(Target::File(dir.clone())));
+        for native in natives {
+            assert!(native.is_none() || native == Some(Target::File(dir.clone())), "{native:?}");
+        }
+        assert_eq!(safe_target(Target::File(exe.clone())), Some(Target::File(dir.clone())));
+        assert_eq!(folder_native, Some(Target::File(folder)));
     }
 
     #[test]
