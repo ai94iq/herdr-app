@@ -79,6 +79,28 @@ pub enum Target {
     File(PathBuf),
 }
 
+const URL_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
+const RUNNABLE_EXTENSIONS: [&str; 10] = ["exe", "bat", "cmd", "com", "ps1", "vbs", "js", "msi", "lnk", "scr"];
+
+/// Only web and mail links go to the system handler; other schemes can run code or change settings.
+fn allowed_native_url(url: &str) -> bool {
+    url.split_once(':').is_some_and(|(scheme, _)| URL_SCHEMES.iter().any(|s| scheme.eq_ignore_ascii_case(s)))
+}
+
+fn is_runnable(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|ext| RUNNABLE_EXTENSIONS.iter().any(|r| ext.eq_ignore_ascii_case(r)))
+}
+
+/// The target a click may hand to the system: refused URL schemes give none,
+/// and a program or script opens its folder instead of running.
+fn safe_target(target: Target) -> Option<Target> {
+    match target {
+        Target::Url(url) => allowed_native_url(&url).then_some(Target::Url(url)),
+        Target::File(path) if is_runnable(&path) => path.parent().map(|dir| Target::File(dir.to_path_buf())),
+        file => Some(file),
+    }
+}
+
 fn has_scheme(link: &str) -> bool {
     link.split_once(':').is_some_and(|(s, _)| {
         s.len() > 1 && s.starts_with(|c: char| c.is_ascii_alphabetic()) && s.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
@@ -113,6 +135,7 @@ pub fn resolve(link: &str, cwd: Option<&Path>, remote: bool) -> Resolved {
     } else {
         (None, without_suffix(link, true), None)
     };
+    let native = native.and_then(safe_target);
     Resolved { raw: link.to_owned(), spelling_end: spelling.len(), remote, native, guest, guest_file }
 }
 
@@ -221,11 +244,11 @@ fn resolve_guest_url(link: &str, paths: impl FnOnce(&Path) -> Result<(PathBuf, P
             && let Ok((host, guest)) = paths(&path)
             && host.exists()
         {
-            resolved.native = Some(Target::File(host));
+            resolved.native = safe_target(Target::File(host));
             resolved.guest_file = Some(guest);
         }
     } else {
-        resolved.native = Some(Target::Url(link.to_owned()));
+        resolved.native = safe_target(Target::Url(link.to_owned()));
     }
     resolved
 }
@@ -472,7 +495,11 @@ where
 
 /// Hands the target to the system's default handler.
 pub fn open(target: &Target) {
-    let arg = match target {
+    let Some(target) = safe_target(target.clone()) else {
+        tracing::warn!("refused to open a link with an unsupported scheme");
+        return;
+    };
+    let arg = match &target {
         Target::Url(u) => std::ffi::OsStr::new(u),
         Target::File(p) => p.as_os_str(),
     };
@@ -556,6 +583,31 @@ mod tests {
     }
 
     #[test]
+    fn native_urls_allow_only_web_and_mail_schemes() {
+        for url in ["https://example.com", "HTTP://example.com", "mailto:a@example.com"] {
+            assert_eq!(resolve(url, None, true).native, Some(Target::Url(url.into())), "{url}");
+        }
+        let notepad = resolve("file:///C:/Windows/System32/notepad.exe", None, false).native;
+        assert!(!matches!(notepad, Some(Target::Url(_))) && notepad.is_none_or(|t| t != Target::File("C:/Windows/System32/notepad.exe".into())));
+        for url in ["javascript:alert(1)", "ms-settings:display", "vbscript:msgbox", "foo:bar"] {
+            assert_eq!(resolve(url, None, true).native, None, "{url}");
+            assert!(!allowed_native_url(url), "{url}");
+        }
+        assert_eq!(resolve_guest_url("javascript:alert(1)", |_| panic!("not a file")).native, None);
+    }
+
+    #[test]
+    fn executable_files_open_their_folder() {
+        let dir = std::env::temp_dir().join(format!("herdr-exe-link-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("tool.EXE");
+        std::fs::write(&exe, "").unwrap();
+        let native = resolve(exe.to_str().unwrap(), None, false).native;
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(native, Some(Target::File(dir)));
+    }
+
+    #[test]
     fn guest_link_variables_never_read_host_environment() {
         let home = Path::new("/home/guest");
         let cwd = Path::new("/work");
@@ -601,7 +653,7 @@ mod tests {
         let foreign = "file://server/plot.png";
         let hit = resolve(foreign, None, false).click(&active).unwrap();
         assert_eq!(hit.handlers, [("viewer".to_owned(), json!({"kind":"file", "raw":foreign, "path":null}))]);
-        assert_eq!(hit.native, Some(Target::Url(foreign.into())));
+        assert_eq!(hit.native, None);
     }
 
     #[test]
@@ -642,7 +694,7 @@ mod tests {
         let cases = [
             ("(http://localhost:8080/docs)", Some("docs"), false, Some((Url, localhost)), u(localhost), u(localhost)),
             (full_url, None, true, Some((Url, full_url)), u(full_url), u(full_url)),
-            ("tel:12345", Some("12345"), false, Some((Url, "tel:12345")), u("tel:12345"), u("tel:12345")),
+            ("tel:12345", Some("12345"), false, Some((Url, "tel:12345")), None, None),
             ("src/main.rs:12:5: error", Some("main.rs"), false, Some((File, "src/main.rs:12:5")), f("src/main.rs"), f("src/main.rs")),
             ("src/main.rs:0:5", Some("main.rs"), false, Some((File, "src/main.rs:0:5")), f("src/main.rs"), f("src/main.rs")),
             ("src/main.rs:12:0", Some("main.rs"), false, Some((File, "src/main.rs:12:0")), f("src/main.rs"), f("src/main.rs")),
@@ -656,11 +708,11 @@ mod tests {
             ("./x.png", Some("x.png"), true, Some((File, "./x.png")), None, None),
             (file_uri.as_str(), None, false, Some((File, file_uri.as_str())), uri_file.clone(), uri_file.clone()),
             (file_uri.as_str(), None, true, Some((File, file_uri.as_str())), uri_file, None),
-            (upper_uri.as_str(), None, true, Some((File, upper_uri.as_str())), u(&upper_uri), None),
-            ("file:C:/Windows/win.ini", Some("win.ini"), true, Some((File, "file:C:/Windows/win.ini")), u("file:C:/Windows/win.ini"), None),
-            ("FiLe:C:/Windows/win.ini", None, true, Some((File, "FiLe:C:/Windows/win.ini")), u("FiLe:C:/Windows/win.ini"), None),
-            (r"file:C:\Windows\win.ini", None, true, Some((File, r"file:C:\Windows\win.ini")), u(r"file:C:\Windows\win.ini"), None),
-            (nas, Some("plot.png"), false, Some((Url, nas)), u(nas), u(nas)),
+            (upper_uri.as_str(), None, true, Some((File, upper_uri.as_str())), None, None),
+            ("file:C:/Windows/win.ini", Some("win.ini"), true, Some((File, "file:C:/Windows/win.ini")), None, None),
+            ("FiLe:C:/Windows/win.ini", None, true, Some((File, "FiLe:C:/Windows/win.ini")), None, None),
+            (r"file:C:\Windows\win.ini", None, true, Some((File, r"file:C:\Windows\win.ini")), None, None),
+            (nas, Some("plot.png"), false, Some((Url, nas)), None, None),
             ("https://example.com/outside", Some("outside"), false, None, u("https://example.com/outside"), u("https://example.com/outside")),
             ("can't open plot.png", Some("plot.png"), false, None, None, None),
             ("peer/t7", Some("t7"), false, None, None, None),
@@ -755,7 +807,7 @@ mod tests {
         for suffix in [":5-12", ":42"] {
             let uri = format!("file://{root}{slashed}{suffix}");
             assert_eq!(native_target(&uri, None), file, "{suffix}");
-            assert_eq!(resolve(&uri, None, true).native, Some(Target::Url(uri.clone())), "{suffix}");
+            assert_eq!(resolve(&uri, None, true).native, None, "{suffix}");
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -770,7 +822,7 @@ mod tests {
             "file:////./C:/Windows/win.ini",
         ] {
             assert_eq!(existing_file_url(raw, false), None, "{raw}");
-            assert_eq!(resolve(raw, None, false).native, Some(Target::Url(raw.to_owned())), "{raw}");
+            assert_eq!(resolve(raw, None, false).native, None, "{raw}");
         }
     }
 
@@ -1014,12 +1066,12 @@ mod tests {
             let text = format!("Dashboard: {url}");
             let range = find(&text, text.find(url).unwrap()).unwrap();
             assert_eq!(&text[range.clone()], url);
-            // winver.exe exists on Windows, where it opens as the file.
             let expected = match url.strip_prefix("file:///") {
-                Some(path) if cfg!(windows) => Target::File(path.replace('/', "\\").into()),
-                _ => Target::Url(url.into()),
+                Some(_) if cfg!(windows) => Some(Target::File(r"C:\Windows\System32".into())),
+                Some(_) => None,
+                None => Some(Target::Url(url.into())),
             };
-            assert_eq!(native_target(&text[range], None), Some(expected));
+            assert_eq!(native_target(&text[range], None), expected);
         }
     }
 
@@ -1033,7 +1085,7 @@ mod tests {
             let at = text.find(url).unwrap();
             let range = find(&text, at).unwrap();
             assert_eq!(&text[range.clone()], url);
-            assert_eq!(native_target(&text[range], None), Some(Target::Url(url.into())));
+            assert_eq!(native_target(&text[range], None), None);
         }
     }
 
@@ -1149,7 +1201,7 @@ mod tests {
             format!("file://{root}{encoded}:5%2D12"),
             format!("file://box{root}{encoded}"),
         ] {
-            assert_eq!(native_target(&url, None), Some(Target::Url(url.clone())), "{url}");
+            assert_eq!(native_target(&url, None), None, "{url}");
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
