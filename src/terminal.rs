@@ -802,14 +802,16 @@ impl TerminalView {
     fn ingest(&mut self, batch: impl IntoIterator<Item = Stream>, cx: &mut Context<Self>) -> bool {
         let mut open = true;
         let mut size_changed = false;
+        let settings = crate::settings::get();
+        let clipboard_allowed = self.was_focused || !settings.clipboard_write_focused_only;
         let title = {
             let mut g = self.grid.borrow_mut();
             for item in batch {
                 match item {
                     Stream::Data(bytes) => {
-                        g.vt.allow_clipboard_write(crate::settings::get().clipboard_write);
+                        g.vt.allow_clipboard_write(settings.clipboard_write);
                         g.vt.write(&bytes);
-                        let [clipboard, primary] = g.vt.take_clipboard();
+                        let [clipboard, primary] = g.vt.take_clipboard().map(|text| text.filter(|_| clipboard_allowed));
                         if let Some(text) = clipboard {
                             cx.write_to_clipboard(ClipboardItem::new_string(text));
                         }
@@ -4562,6 +4564,26 @@ mod tests {
             }
             assert_eq!(grid.vt.search_progress().total, 1, "query edits must keep working after reconnect");
         }));
+    }
+
+    #[gpui::test]
+    fn clipboard_writes_need_focus_when_set(cx: &mut gpui::TestAppContext) {
+        use gpui::*;
+        let original = crate::settings::get();
+        let terminal = cx.new(|cx| super::TerminalView::attach(crate::hc::offline(), "t1".into(), (20, 3), cx));
+        let cases = [(true, false, "untouched"), (true, true, "hello"), (false, false, "hello"), (false, true, "hello")];
+        for (focused_only, focused, expected) in cases {
+            let mut settings = (*original).clone();
+            settings.clipboard_write_focused_only = focused_only;
+            crate::settings::set(settings);
+            terminal.update(cx, |terminal, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string("untouched".into()));
+                terminal.was_focused = focused;
+                terminal.ingest_test_output(b"\x1b]52;c;aGVsbG8=\x07", cx);
+                assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some(expected), "{focused_only} {focused}");
+            });
+        }
+        crate::settings::set((*original).clone());
     }
 
     #[gpui::test]
