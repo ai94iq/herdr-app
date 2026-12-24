@@ -5,7 +5,7 @@ use rquickjs::{
     function::{Func, Opt},
 };
 
-use super::super::{host, scheduler};
+use super::super::{copy_bytes, host, scheduler};
 
 const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 10;
@@ -182,13 +182,13 @@ fn parse_body<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> Result<Vec<u8>> {
             "fetch(url, options).body expects a string or Uint8Array",
         )
     })?;
-    let bytes = bytes.as_bytes().ok_or_else(|| {
+    let bytes = copy_bytes(&bytes).ok_or_else(|| {
         Exception::throw_type(
             ctx,
             "fetch(url, options).body received a detached Uint8Array",
         )
     })?;
-    limited_body(ctx, bytes.to_vec())
+    limited_body(ctx, bytes)
 }
 
 fn limited_body<'js>(ctx: &Ctx<'js>, body: Vec<u8>) -> Result<Vec<u8>> {

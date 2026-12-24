@@ -8794,6 +8794,8 @@ fn emit_opt_specialized_call(
     scalar_result: bool,
     diagnostic_key: Option<crate::runtime::FunctionKey>,
 ) -> Result<usize, CompileFailure> {
+    #[cfg(not(feature = "test-support"))]
+    let _ = diagnostic_key;
     use cranelift_codegen::ir::{types, InstBuilder, MemFlags};
     use rquickjs_core::qjs;
 

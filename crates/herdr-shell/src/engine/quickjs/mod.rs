@@ -25,7 +25,7 @@ use anyhow::{Context as _, Result, anyhow};
 use gpui::{App, AppContext as _, ClickEvent, Entity, Global, Subscription, WeakEntity, Window};
 use rquickjs::{
     Array, Context as JsContext, Ctx, Error as JsError, Exception, FromJs, Function, Object,
-    Persistent, Result as JsResult, Value,
+    Persistent, Result as JsResult, TypedArray, Value,
     function::{Args as JsArgs, Func, Opt, This},
     loader::{BuiltinResolver, ImportAttributes, Loader, ModuleLoader, Resolver},
     module::Declared,
@@ -55,6 +55,13 @@ use crate::{
 };
 
 const MAX_MODULE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Copies a typed array out of the engine, or `None` when it is detached.
+///
+/// Copying before returning keeps the engine-owned slice from outliving the next script call.
+fn copy_bytes(array: &TypedArray<u8>) -> Option<Vec<u8>> {
+    unsafe { array.as_bytes() }.map(<[u8]>::to_vec)
+}
 
 /// A script value that defines a view type — a JS class.
 #[derive(Clone)]
