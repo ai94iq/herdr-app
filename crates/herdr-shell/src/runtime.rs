@@ -588,6 +588,13 @@ fn relative_error_paths(message: &str) -> String {
         return message.to_owned();
     };
     let root = current_dir.to_string_lossy();
+    let message = if cfg!(windows) {
+        message
+            .replace(&format!(r"\\?\{root}\"), "")
+            .replace(&format!(r"{root}\"), "")
+    } else {
+        message.to_owned()
+    };
     message.replace(&format!("{root}/"), "")
 }
 
@@ -1000,6 +1007,12 @@ mod identity_tests {
         assert_eq!(
             relative_error_paths(&message),
             "src/main.js:12: unexpected token"
+        );
+
+        #[cfg(windows)]
+        assert_eq!(
+            relative_error_paths(&format!(r"\\?\{}\main.js:3: host error", root.display())),
+            "main.js:3: host error"
         );
 
         let external = "/opt/runtime/internal.js:3: host error";

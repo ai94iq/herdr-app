@@ -80,12 +80,17 @@ pub(crate) fn run_bounded(
     command_builder
         // A process grant authorizes one executable, not the host's ambient
         // credentials. Keep the child environment empty until the public API
-        // grows an explicit, capability-reviewed environment allowlist.
+        // grows an explicit, capability-reviewed environment allowlist. Windows
+        // gets `SystemRoot` alone: without it no batch file starts.
         .env_clear()
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        command_builder.env("SystemRoot", root);
+    }
     configure_process_tree(&mut command_builder);
     let mut process_tree = ProcessTree::new()?;
     let mut child = command_builder
@@ -573,6 +578,12 @@ mod tests {
     }
 
     #[cfg(windows)]
+    fn system_program(name: &str) -> String {
+        let root = std::env::var("SystemRoot").expect("the Windows directory");
+        format!(r"{root}\System32\{name}")
+    }
+
+    #[cfg(windows)]
     #[test]
     fn windows_successful_command_is_resumed_after_job_assignment() {
         let result = run_bounded(
@@ -590,6 +601,29 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn windows_batch_file_runs_without_the_host_environment() {
+        let directory = tempfile::tempdir().expect("test directory");
+        let script = directory.path().join("probe.cmd");
+        std::fs::write(&script, "@echo [%SystemRoot%][%USERPROFILE%][%TEMP%]\r\n")
+            .expect("test script");
+
+        let result = run_bounded(
+            &script.to_string_lossy(),
+            &[],
+            Limits::for_test(Duration::from_secs(5), 1024),
+            Cancellation::new(),
+        )
+        .expect("the batch file");
+
+        assert_eq!(result.code, 0, "{result:?}");
+        assert_eq!(
+            result.stdout.trim(),
+            format!("[{}][][]", std::env::var("SystemRoot").unwrap())
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn windows_timeout_terminates_the_job() {
         let started = Instant::now();
         let error = run_bounded(
@@ -597,7 +631,7 @@ mod tests {
             &[
                 "/D".into(),
                 "/C".into(),
-                "ping.exe -n 20 127.0.0.1 >NUL".into(),
+                format!("{} -n 20 127.0.0.1 >NUL", system_program("ping.exe")),
             ],
             Limits::for_test(Duration::from_millis(100), 1024),
             Cancellation::new(),
@@ -619,7 +653,7 @@ mod tests {
             &[
                 "/D".into(),
                 "/C".into(),
-                "ping.exe -n 20 127.0.0.1 >NUL".into(),
+                format!("{} -n 20 127.0.0.1 >NUL", system_program("ping.exe")),
             ],
             Limits::for_test(Duration::from_secs(2), 1024),
             cancellation,
@@ -648,7 +682,8 @@ mod tests {
         std::fs::write(
             &child_script,
             format!(
-                "@ping.exe -n 3 127.0.0.1 >NUL\r\n@echo survived>\"{}\"\r\n",
+                "@{} -n 3 127.0.0.1 >NUL\r\n@echo survived>\"{}\"\r\n",
+                system_program("ping.exe"),
                 marker.display()
             ),
         )
@@ -656,8 +691,10 @@ mod tests {
         std::fs::write(
             &parent_script,
             format!(
-                "@start \"\" /B cmd.exe /D /C call \"{}\"\r\n@ping.exe -n 20 127.0.0.1 >NUL\r\n",
-                child_script.display()
+                "@start \"\" /B {} /D /C call \"{}\"\r\n@{} -n 20 127.0.0.1 >NUL\r\n",
+                system_program("cmd.exe"),
+                child_script.display(),
+                system_program("ping.exe")
             ),
         )
         .unwrap();

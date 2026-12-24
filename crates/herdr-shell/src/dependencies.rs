@@ -250,7 +250,7 @@ impl GitDependencyStore {
             Ok(metadata) if metadata.file_type().is_symlink() => {
                 let current = std::fs::read_link(link)
                     .with_context(|| format!("reading {}", link.display()))?;
-                if current == dependency.root {
+                if same_directory(&current, &dependency.root) {
                     return Ok(false);
                 }
                 if !current.starts_with(&self.root) {
@@ -282,10 +282,10 @@ impl GitDependencyStore {
 
         match symlink_directory(&dependency.root, link) {
             Ok(()) => Ok(true),
-            // Windows refuses a symlink to an unprivileged process unless
-            // developer mode is on. A package that re-exports the checkout by
-            // absolute path types the same way for a bare import; only a
-            // package-subpath import is left unresolved.
+            // A platform may refuse the link, as Windows does when the cache is
+            // on a network share and symlinks are not permitted. A package that
+            // re-exports the checkout by absolute path types the same way for a
+            // bare import; only a package-subpath import is left unresolved.
             Err(error) => {
                 tracing::debug!(
                     "linking dependency `{name}` failed ({error}); writing a re-export instead"
@@ -392,6 +392,15 @@ fn symlink_directory(target: &Path, link: &Path) -> std::io::Result<()> {
 #[cfg(windows)]
 fn symlink_directory(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::windows::fs::symlink_dir(target, link)
+        .or_else(|_| crate::junction::create(target, link))
+}
+
+fn same_directory(left: &Path, right: &Path) -> bool {
+    left == right
+        || matches!(
+            (left.canonicalize(), right.canonicalize()),
+            (Ok(left), Ok(right)) if left == right
+        )
 }
 
 /// Removes a symlink to a directory, which the two platforms spell differently.
@@ -1170,6 +1179,16 @@ mod tests {
     fn linking_rewrites_nothing_when_the_checkout_has_not_moved() {
         let fixture = LinkFixture::new();
         let dependency = fixture.checkout("omarchy-ui", "aaaa");
+
+        assert_eq!(fixture.link_all(&[("omarchy-ui", &dependency)]).len(), 1);
+        assert!(fixture.link_all(&[("omarchy-ui", &dependency)]).is_empty());
+    }
+
+    #[test]
+    fn linking_rewrites_nothing_for_a_canonical_checkout_path() {
+        let fixture = LinkFixture::new();
+        let mut dependency = fixture.checkout("omarchy-ui", "aaaa");
+        dependency.root = dependency.root.canonicalize().expect("a canonical root");
 
         assert_eq!(fixture.link_all(&[("omarchy-ui", &dependency)]).len(), 1);
         assert!(fixture.link_all(&[("omarchy-ui", &dependency)]).is_empty());
