@@ -68,7 +68,7 @@ fn mod_text_selection_stays_in_its_shell_root(cx: &mut TestAppContext) {
         cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
         cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
         cx.run_until_parked();
-        let copied = cx.update(|window, cx| TextSelection::selected_text(window, cx));
+        let copied = cx.update(TextSelection::selected_text);
         assert!(copied.contains("CENTER first block"), "{copied:?}");
         assert!(copied.contains("CENTER middle block"), "end {end:?}: {copied:?}");
         assert!(copied.contains("CENTER second block"), "end {end:?}: {copied:?}");
@@ -77,7 +77,7 @@ fn mod_text_selection_stays_in_its_shell_root(cx: &mut TestAppContext) {
             assert!(copied.contains("CENTER plain text"), "{copied:?}");
         }
         cx.simulate_mouse_move(neighbor.center(), None, Modifiers::default());
-        assert_eq!(cx.update(|window, cx| TextSelection::selected_text(window, cx)), copied);
+        assert_eq!(cx.update(TextSelection::selected_text), copied);
     }
 }
 
@@ -358,21 +358,21 @@ fn mod_text_selection_swallowed_mouse_up_does_not_extend_on_buttonless_move(cx: 
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
     cx.run_until_parked();
-    let selected_before = cx.update(|window, cx| TextSelection::selected_text(window, cx));
+    let selected_before = cx.update(TextSelection::selected_text);
     assert!(!selected_before.is_empty());
     assert!(selected_before.contains("CENTER first block"), "{selected_before:?}");
     // Swallowed button-up: no mouse_up delivered; a buttonless move must not change it.
     let elsewhere = bounds(0, 1, cx).origin + point(px(1.), px(10.));
     cx.simulate_mouse_move(elsewhere, None, Modifiers::default());
     cx.run_until_parked();
-    let selected_after = cx.update(|window, cx| TextSelection::selected_text(window, cx));
+    let selected_after = cx.update(TextSelection::selected_text);
     assert_eq!(selected_after, selected_before);
     // A complete gesture still selects text.
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
     cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
     cx.run_until_parked();
-    assert!(cx.update(|window, cx| TextSelection::has_selection(window, cx)));
+    assert!(cx.update(TextSelection::has_selection));
 }
 
 #[gpui::test]
@@ -1164,7 +1164,7 @@ export default class Demo extends View {
         context.update(|window, cx| window.draw(cx).clear(cx));
         click(&mut context, 48.);
         context.simulate_keystrokes(select_all);
-        let text = context.update(|window, cx| TextSelection::selected_text(window, cx));
+        let text = context.update(TextSelection::selected_text);
         if literal {
             assert!(text.contains(r#"hello <b>bold</b> <span title="*a* &amp;">text</span>"#), "{text:?}");
             assert!(text.contains("<div>\n*b* &amp;\n</div>"), "{text:?}");

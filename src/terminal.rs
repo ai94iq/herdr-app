@@ -1277,10 +1277,8 @@ impl TerminalView {
         self.search_query = input.read(cx).value().to_string();
         self.grid.borrow_mut().vt.start_search(&self.search_query);
         self.focus_search_input(window, cx);
-        if reopening && !self.search_query.is_empty() {
-            if let Some(input) = &self.search_input {
-                input.update(cx, |state, cx| state.select_all(window, cx));
-            }
+        if reopening && !self.search_query.is_empty() && let Some(input) = &self.search_input {
+            input.update(cx, |state, cx| state.select_all(window, cx));
         }
         self.ensure_search_task(cx);
         cx.notify();
@@ -1776,7 +1774,7 @@ impl TerminalView {
         if self.extending {
             g.vt.extend_selection(col, row);
         } else {
-            g.vt.select(step, col, row, x, y, cw, height);
+            g.vt.select(step, (col, row), (x, y), cw, height);
         }
         drop(g);
         self.selection_changed(cx);
@@ -2426,12 +2424,15 @@ struct CellMetrics {
     strike_thickness: Pixels,
 }
 
+/// The font, and the bits of its size, the scale, the line height and the cell width.
+type MetricsKey = (FontId, u32, u32, u32, u32);
+
 fn cell_metrics(window: &Window) -> CellMetrics {
     let ts = window.text_system();
     let id = ts.resolve_font(&cell_font(false, false));
     let (fs, scale) = (crate::settings::font_size(), window.scale_factor());
     // Asked for on every frame; changes with the font, size, scale, line height or cell width.
-    thread_local!(static LAST: Cell<Option<((FontId, u32, u32, u32, u32), CellMetrics)>> = const { Cell::new(None) });
+    thread_local!(static LAST: Cell<Option<(MetricsKey, CellMetrics)>> = const { Cell::new(None) });
     let s = crate::settings::get();
     let (line_height, cell_width) = (s.terminal_line_height, s.terminal_cell_width);
     let key = (id, fs.to_bits(), scale.to_bits(), line_height.to_bits(), cell_width.to_bits());
@@ -2788,7 +2789,7 @@ enum RowOp {
     Bg { from: usize, to: usize, color: Hsla, selected: bool },
     Sprite { x: usize, text: String, color: Hsla },
     Icon { x: usize, offset: Point<Pixels>, font: FontId, glyph: GlyphId, size: Pixels, color: Hsla },
-    Text { x: usize, line: ShapedLine },
+    Text { x: usize, line: Box<ShapedLine> },
     /// An underline in its style and color, a strikethrough in the text's color.
     Decoration { from: usize, to: usize, underline: Option<(vt::Underline, Hsla)>, strike: Option<Hsla> },
 }
@@ -2942,7 +2943,7 @@ fn row_ops(row: &[vt::Cell], cell: Size<Pixels>, cursor: Option<usize>, window: 
         let width = cell.width * if c.wide { 2.0 } else { (x - start) as f32 };
         let line = window.text_system().shape_line(text.into(), fitted_size.unwrap_or_else(|| px(crate::settings::font_size())), &[run], None)
             .with_cell_positions(&positions, width);
-        ops.push(RowOp::Text { x: start, line });
+        ops.push(RowOp::Text { x: start, line: Box::new(line) });
     }
     row_decorations(row, &mut ops);
     ops
@@ -6070,9 +6071,9 @@ mod tests {
             let mut g = t.grid.borrow_mut();
             // The program tracks the mouse, and a Shift+drag selected some text.
             g.vt.write(b"\x1b[?1000hold text");
-            g.vt.select(super::Select::Press, 0, 0, 0., 5., 10., 60.);
-            g.vt.select(super::Select::Drag, 2, 0, 25., 5., 10., 60.);
-            g.vt.select(super::Select::Release, 2, 0, 25., 5., 10., 60.);
+            g.vt.select(super::Select::Press, (0, 0), (0., 5.), 10., 60.);
+            g.vt.select(super::Select::Drag, (2, 0), (25., 5.), 10., 60.);
+            g.vt.select(super::Select::Release, (2, 0), (25., 5.), 10., 60.);
             assert!(g.vt.mouse_tracking());
             assert!(g.vt.selection_text().is_some());
         });
@@ -6090,9 +6091,9 @@ mod tests {
         crate::settings::set(settings);
         let mut vt = Vt::new(30, 2);
         vt.write(b"a=>b");
-        vt.select(Select::Press, 2, 0, 25., 5., 10., 60.);
-        vt.select(Select::Drag, 3, 0, 30., 5., 10., 60.);
-        vt.select(Select::Release, 3, 0, 30., 5., 10., 60.);
+        vt.select(Select::Press, (2, 0), (25., 5.), 10., 60.);
+        vt.select(Select::Drag, (3, 0), (30., 5.), 10., 60.);
+        vt.select(Select::Release, (3, 0), (30., 5.), 10., 60.);
         assert_eq!(vt.selection_text().as_deref(), Some(">"));
         let window = cx.add_window(|_, _| Empty);
 
@@ -6901,7 +6902,8 @@ mod tests {
         // option-as-alt=false); other platforms prefix an unconsumed Alt.
         const ALT_B: &[u8] = if cfg!(target_os = "macos") { b"b" } else { b"\x1bb" };
         const KITTY_ALT_B: &[u8] = if cfg!(target_os = "macos") { b"b" } else { b"\x1b[98;3u" };
-        const KEYS: &[(&str, Option<&str>, &[u8], &[u8], &[u8])] = &[
+        type Key = (&'static str, Option<&'static str>, &'static [u8], &'static [u8], &'static [u8]);
+        const KEYS: &[Key] = &[
             // key, typed, plain, kitty disambiguate (>1u, Neovim), kitty report-all (>9u)
             ("a", Some("a"), b"a", b"a", b"\x1b[97u"),
             ("shift-a", Some("A"), b"A", b"A", b"\x1b[97;2u"),
@@ -7317,7 +7319,7 @@ mod tests {
         let row = vt.viewport_row(0).unwrap();
         for (step, x) in [(super::Select::Press, 208.0), (super::Select::Drag, 182.0)] {
             let x = super::bidi_shift_x(&row, x, 10.0, true);
-            vt.select(step, (x / 10.0) as u16, 0, x, 5.0, 10.0, 10.0);
+            vt.select(step, ((x / 10.0) as u16, 0), (x, 5.0), 10.0, 10.0);
         }
         assert_eq!(vt.selection_text().as_deref(), Some("בגד"));
 

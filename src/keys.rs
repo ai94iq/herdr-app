@@ -234,6 +234,16 @@ fn load_text(path: &std::path::Path, defaults: &str, originals: &[&str]) -> Resu
     Ok(text)
 }
 
+#[cfg(target_os = "macos")]
+fn shell_action(action: &str) -> Box<dyn gpui::Action> {
+    crate::macos::action(action).unwrap_or_else(|| Box::new(ShellAction::new(action.to_owned())))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn shell_action(action: &str) -> Box<dyn gpui::Action> {
+    Box::new(ShellAction::new(action.to_owned()))
+}
+
 pub fn parse(text: &str, cx: &App) -> Result<Vec<KeyBinding>, String> {
     let sections: Sections = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
@@ -273,12 +283,7 @@ pub fn parse(text: &str, cx: &App) -> Result<Vec<KeyBinding>, String> {
                 }
                 Box::new(NoAction)
             } else {
-                let action = string.as_ref().expect("string binding");
-                #[cfg(target_os = "macos")]
-                let native = crate::macos::action(action);
-                #[cfg(not(target_os = "macos"))]
-                let native: Option<Box<dyn gpui::Action>> = None;
-                native.unwrap_or_else(|| Box::new(ShellAction::new(action.clone())))
+                shell_action(string.as_ref().expect("string binding"))
             };
             let binding = KeyBinding::load_with_dummy_mapper(keys, action, predicate.clone(), false, None, cx.platform_info().os);
             match binding {

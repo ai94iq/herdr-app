@@ -248,9 +248,11 @@ mod tests {
 
     #[test]
     fn source_io_failures_recover_without_source_or_revision_changes() {
-        let mut errors = vec![std::io::Error::from(std::io::ErrorKind::Other)];
         #[cfg(unix)]
-        errors.extend([libc::EMFILE, libc::ENFILE, libc::EIO].map(std::io::Error::from_raw_os_error));
+        let raw = [libc::EMFILE, libc::ENFILE, libc::EIO].map(std::io::Error::from_raw_os_error);
+        #[cfg(not(unix))]
+        let raw: [std::io::Error; 0] = [];
+        let errors = std::iter::once(std::io::Error::from(std::io::ErrorKind::Other)).chain(raw);
         for error in errors {
             let runtime = ShellRuntime::new_isolated().unwrap();
             runtime.set_source_revision_provider(|_| Some(0));

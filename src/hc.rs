@@ -392,6 +392,19 @@ fn connect_error(stderr: &str) -> Option<ConnectError> {
     }))
 }
 
+/// What `Core::run` starts, here or on another machine.
+pub struct Program<'a> {
+    pub argv: Vec<String>,
+    pub cwd: Option<String>,
+    /// More variables the program needs (Git Bash's), over Herdr's own.
+    pub extra: Vec<(String, String)>,
+    pub labels: Value,
+    /// The machine's name in `hc machine ls`; none is this one.
+    pub on: Option<&'a str>,
+    pub size: Option<(u16, u16)>,
+    pub display: Value,
+}
+
 impl Core {
     /// Connects to the user's core (starting it if needed) and switches to framed mode.
     pub fn connect() -> Result<Arc<Core>> {
@@ -554,9 +567,8 @@ impl Core {
     }
 
     /// Starts a program in a new core terminal and returns its address (`tN`).
-    /// Starts a terminal, here or on another machine (`on`: its name in `hc machine ls`).
-    /// `extra`: more variables the program needs (Git Bash's), over Herdr's own.
-    pub fn run(&self, argv: Vec<String>, cwd: Option<String>, extra: Vec<(String, String)>, labels: Value, on: Option<&str>, size: Option<(u16, u16)>, display: Value) -> Result<String> {
+    pub fn run(&self, program: Program) -> Result<String> {
+        let Program { argv, cwd, extra, labels, on, size, display } = program;
         let mut env = json!({"TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "herdr"});
         for (k, v) in extra {
             env[k] = json!(v);
@@ -944,7 +956,7 @@ mod tests {
             routes.lock().unwrap().replies.remove(&request["id"].as_u64().unwrap()).unwrap()
                 .send(Ok(json!({"address": "t1"}))).unwrap();
         });
-        assert_eq!(core.run(vec![], None, Vec::new(), json!({}), None, Some((80, 24)), display).unwrap(), "t1");
+        assert_eq!(core.run(Program { argv: vec![], cwd: None, extra: Vec::new(), labels: json!({}), on: None, size: Some((80, 24)), display }).unwrap(), "t1");
         peer.join().unwrap();
     }
 

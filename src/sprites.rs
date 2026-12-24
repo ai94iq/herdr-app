@@ -188,7 +188,7 @@ fn branch(c: char) -> Option<Branch> {
         0xF5EE..=0xF60D => {
             let i = code - 0xF5EE;
             let bits = NODES[(i / 2) as usize];
-            Branch::Node { arms: [0, 1, 2, 3].map(|b| bits & (1 << b) != 0), filled: i % 2 == 0 }
+            Branch::Node { arms: [0, 1, 2, 3].map(|b| bits & (1 << b) != 0), filled: i.is_multiple_of(2) }
         }
         _ => return None,
     })

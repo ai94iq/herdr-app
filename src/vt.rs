@@ -536,6 +536,9 @@ fn install_png_decoder() {
     });
 }
 
+/// A row's cells and the columns selected in it.
+type SeenRow = (Rc<Vec<Cell>>, Option<(u16, u16)>);
+
 pub struct Vt {
     term: GhosttyTerminal,
     /// Created lazily when a find bar opens; each terminal owns its own search.
@@ -567,7 +570,7 @@ pub struct Vt {
     rendered_alt: bool,
     /// The rows read last frame by libghostty's row id, with their selection:
     /// one that isn't dirty is the same row and isn't read again.
-    seen: HashMap<[u64; 2], (Rc<Vec<Cell>>, Option<(u16, u16)>)>,
+    seen: HashMap<[u64; 2], SeenRow>,
     /// The width and colors they were read with: a change reads every row.
     seen_with: (u16, u64),
     placements_cache: RefCell<Option<Vec<Placement>>>,
@@ -766,13 +769,13 @@ impl Vt {
             let ud = &mut *shared as *mut Shared as *const c_void;
             ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_USERDATA, ud);
             let hold: GhosttyTerminalRenderHoldFn = Some(on_render_hold);
-            ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_RENDER_HOLD, std::mem::transmute(hold));
+            ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_RENDER_HOLD, std::mem::transmute::<GhosttyTerminalRenderHoldFn, *const c_void>(hold));
             let title: GhosttyTerminalTitleChangedFn = Some(on_title);
-            ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, std::mem::transmute(title));
+            ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, std::mem::transmute::<GhosttyTerminalTitleChangedFn, *const c_void>(title));
             let size: GhosttyTerminalSizeFn = Some(on_size);
-            ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_SIZE, std::mem::transmute(size));
+            ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_SIZE, std::mem::transmute::<GhosttyTerminalSizeFn, *const c_void>(size));
             let write: GhosttyTerminalWritePtyFn = Some(on_write_pty);
-            ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_WRITE_PTY, std::mem::transmute(write));
+            ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_WRITE_PTY, std::mem::transmute::<GhosttyTerminalWritePtyFn, *const c_void>(write));
             let clipboard: GhosttyTerminalClipboardWriteFn = Some(on_clipboard_write);
             ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, std::mem::transmute::<GhosttyTerminalClipboardWriteFn, *const c_void>(clipboard));
             let max_clipboard: usize = MAX_CLIPBOARD_BYTES;
@@ -1080,7 +1083,7 @@ impl Vt {
 
     /// Feeds one mouse step of a selection gesture (cell + pixel position in the grid).
     /// Applies the resulting selection; a plain click clears it.
-    pub fn select(&mut self, step: Select, col: u16, row: u16, x: f32, y: f32, cell_w: f32, height: f32) {
+    pub fn select(&mut self, step: Select, (col, row): (u16, u16), (x, y): (f32, f32), cell_w: f32, height: f32) {
         unsafe {
             let Some(r) = self.selection_ref(col, row) else { return };
             // Ghostty takes the cell width as a whole number: at zoom a cell is
@@ -2453,15 +2456,15 @@ mod tests {
         assert_eq!(vt.selection_text().as_deref(), Some("hello"));
         let word = vt.selection_positions();
         for _ in 0..2 {
-            vt.select(Select::Press, 1, 0, 14.0, 5.0, 10.0, 60.0);
-            vt.select(Select::Release, 1, 0, 14.0, 5.0, 10.0, 60.0);
+            vt.select(Select::Press, (1, 0), (14.0, 5.0), 10.0, 60.0);
+            vt.select(Select::Release, (1, 0), (14.0, 5.0), 10.0, 60.0);
         }
         assert_eq!(vt.selection_positions(), word);
         vt.select_at(at, None, "line").unwrap();
         assert_eq!(vt.selection_text().as_deref(), Some("hello 日本語"));
         let line = vt.selection_positions();
-        vt.select(Select::Press, 1, 0, 14.0, 5.0, 10.0, 60.0);
-        vt.select(Select::Release, 1, 0, 14.0, 5.0, 10.0, 60.0);
+        vt.select(Select::Press, (1, 0), (14.0, 5.0), 10.0, 60.0);
+        vt.select(Select::Release, (1, 0), (14.0, 5.0), 10.0, 60.0);
         assert_eq!(vt.selection_positions(), line);
         vt.select_at(Some(CellPosition { row: 1, col: 0 }), None, "cell").unwrap();
         vt.adjust_selection("right").unwrap();
@@ -2497,9 +2500,9 @@ mod tests {
     fn terminal_search_matches_case_insensitively_and_wraps_navigation() {
         let mut vt = Vt::new(32, 4);
         vt.write(b"Needle here\r\nnot this\r\nneedle again");
-        vt.select(Select::Press, 0, 0, 1.0, 5.0, 10.0, 40.0);
-        vt.select(Select::Drag, 5, 0, 60.0, 5.0, 10.0, 40.0);
-        vt.select(Select::Release, 5, 0, 60.0, 5.0, 10.0, 40.0);
+        vt.select(Select::Press, (0, 0), (1.0, 5.0), 10.0, 40.0);
+        vt.select(Select::Drag, (5, 0), (60.0, 5.0), 10.0, 40.0);
+        vt.select(Select::Release, (5, 0), (60.0, 5.0), 10.0, 40.0);
         let clipboard_selection = vt.selection_text();
         assert!(clipboard_selection.is_some());
         vt.start_search("needle");
@@ -2586,8 +2589,8 @@ mod tests {
         assert!(!Rc::ptr_eq(&edited.rows[0], &scrolled.rows[0]), "a row written over");
         assert!((1..4).all(|y| Rc::ptr_eq(&edited.rows[y], &scrolled.rows[y])));
 
-        vt.select(Select::Press, 0, 1, 1.0, 25.0, 10.0, 20.0);
-        vt.select(Select::Drag, 2, 1, 25.0, 25.0, 10.0, 20.0);
+        vt.select(Select::Press, (0, 1), (1.0, 25.0), 10.0, 20.0);
+        vt.select(Select::Drag, (2, 1), (25.0, 25.0), 10.0, 20.0);
         let selected = vt.frame();
         assert!(!Rc::ptr_eq(&selected.rows[1], &edited.rows[1]), "a row selected");
         assert!(Rc::ptr_eq(&selected.rows[2], &edited.rows[2]));
@@ -2792,13 +2795,13 @@ mod tests {
         let mut vt = Vt::new(30, 3);
         vt.write(b"hello world\r\nsecond line");
         for (x, expected) in [(12.0, None), (14.0, Some("hello")), (13.0, Some("hello world"))] {
-            vt.select(Select::Press, 1, 0, x, 5.0, 10.0, 60.0);
-            vt.select(Select::Release, 1, 0, x, 5.0, 10.0, 60.0);
+            vt.select(Select::Press, (1, 0), (x, 5.0), 10.0, 60.0);
+            vt.select(Select::Release, (1, 0), (x, 5.0), 10.0, 60.0);
             assert_eq!(vt.selection_text().as_deref(), expected);
         }
         // A nearby cell outside the pixel tolerance starts a new gesture.
-        vt.select(Select::Press, 2, 0, 27.0, 5.0, 10.0, 60.0);
-        vt.select(Select::Release, 2, 0, 27.0, 5.0, 10.0, 60.0);
+        vt.select(Select::Press, (2, 0), (27.0, 5.0), 10.0, 60.0);
+        vt.select(Select::Release, (2, 0), (27.0, 5.0), 10.0, 60.0);
         assert_eq!(vt.selection_text(), None);
     }
 
@@ -2818,12 +2821,12 @@ mod tests {
         vt.write(b"aaaa\r\nbbbb\r\ncccc\r\ndddd\r\neeee\r\n");
         let highlighted = |f: &Frame| f.rows.iter().map(|r| r.iter().any(|c| c.painted_bg() == Some(theme().selection_bg))).collect::<Vec<_>>();
         vt.frame();
-        vt.select(Select::Press, 0, 0, 1.0, 5.0, 10.0, 20.0);
+        vt.select(Select::Press, (0, 0), (1.0, 5.0), 10.0, 20.0);
         for row in 1..5 {
-            vt.select(Select::Drag, 2, row, 25.0, row as f32 * 20.0 + 5.0, 10.0, 20.0);
+            vt.select(Select::Drag, (2, row), (25.0, row as f32 * 20.0 + 5.0), 10.0, 20.0);
             vt.frame();
         }
-        vt.select(Select::Drag, 2, 1, 25.0, 25.0, 10.0, 20.0);
+        vt.select(Select::Drag, (2, 1), (25.0, 25.0), 10.0, 20.0);
         assert_eq!(highlighted(&vt.frame()), [true, true, false, false, false, false], "back up to row 1");
     }
 
@@ -2836,9 +2839,9 @@ mod tests {
         vt.write(line.as_bytes());
         let cw = 9.75;
         let x = 39.0 * cw + 6.0; // past the middle of column 39
-        vt.select(Select::Press, 0, 0, 1.0, 5.0, cw, 40.0);
-        vt.select(Select::Drag, 39, 0, x, 5.0, cw, 40.0);
-        vt.select(Select::Release, 39, 0, x, 5.0, cw, 40.0);
+        vt.select(Select::Press, (0, 0), (1.0, 5.0), cw, 40.0);
+        vt.select(Select::Drag, (39, 0), (x, 5.0), cw, 40.0);
+        vt.select(Select::Release, (39, 0), (x, 5.0), cw, 40.0);
         assert_eq!(vt.selection_text().as_deref(), Some(&line[..40]));
     }
 
@@ -2852,9 +2855,9 @@ mod tests {
         vt.write(line.as_bytes());
         let cw = 9.75;
         let x = 39.0 * cw + 4.0;
-        vt.select(Select::Press, 0, 0, 1.0, 5.0, cw, 40.0);
-        vt.select(Select::Drag, 39, 0, x, 5.0, cw, 40.0);
-        vt.select(Select::Release, 39, 0, x, 5.0, cw, 40.0);
+        vt.select(Select::Press, (0, 0), (1.0, 5.0), cw, 40.0);
+        vt.select(Select::Drag, (39, 0), (x, 5.0), cw, 40.0);
+        vt.select(Select::Release, (39, 0), (x, 5.0), cw, 40.0);
         assert_eq!(vt.selection_text().as_deref(), Some(&line[..39]));
     }
 
@@ -2966,7 +2969,7 @@ mod tests {
         vt.write(b"\x1b[?1049l");
         vt.select_all();
         assert_eq!(vt.selection_text().as_deref(), Some("primary history\nprimary screen"));
-        vt.select(Select::Press, 0, 0, 2.0, 5.0, 10.0, 60.0);
+        vt.select(Select::Press, (0, 0), (2.0, 5.0), 10.0, 60.0);
         assert_eq!(vt.selection_text(), None, "a plain click clears select-all too");
     }
 
@@ -3005,9 +3008,9 @@ mod tests {
     fn dragging_selects_and_copies_text() {
         let mut vt = Vt::new(20, 3);
         vt.write(b"hello world\r\nsecond");
-        vt.select(Select::Press, 0, 0, 2.0, 5.0, 10.0, 60.0);
-        vt.select(Select::Drag, 4, 0, 46.0, 5.0, 10.0, 60.0);
-        vt.select(Select::Release, 4, 0, 46.0, 5.0, 10.0, 60.0);
+        vt.select(Select::Press, (0, 0), (2.0, 5.0), 10.0, 60.0);
+        vt.select(Select::Drag, (4, 0), (46.0, 5.0), 10.0, 60.0);
+        vt.select(Select::Release, (4, 0), (46.0, 5.0), 10.0, 60.0);
         assert_eq!(vt.selection_text().as_deref(), Some("hello"));
         vt.clear_selection();
         assert_eq!(vt.selection_text(), None);
@@ -3601,9 +3604,9 @@ mod smooth_scroll_tests {
     fn a_selection_can_copy_the_partially_visible_guard_row() {
         let mut vt = history();
         vt.frame_with_overscan(true);
-        vt.select(Select::Press, 0, 3, 1.0, 61.0, 10.0, 80.0);
-        vt.select(Select::Drag, 5, 3, 51.0, 61.0, 10.0, 80.0);
-        vt.select(Select::Release, 5, 3, 51.0, 61.0, 10.0, 80.0);
+        vt.select(Select::Press, (0, 3), (1.0, 61.0), 10.0, 80.0);
+        vt.select(Select::Drag, (5, 3), (51.0, 61.0), 10.0, 80.0);
+        vt.select(Select::Release, (5, 3), (51.0, 61.0), 10.0, 80.0);
         assert_eq!(vt.selection_text().unwrap().trim(), "fifth");
         let frame = vt.frame_with_overscan(true);
         assert!(frame.rows[3].iter().take(5).all(|c| c.painted_bg() == Some(vt.theme.selection_bg)));

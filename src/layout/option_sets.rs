@@ -109,7 +109,8 @@ fn read_fields(raw: &Value, path: &mut Vec<String>, fields: &mut Vec<Field>) -> 
             (parents.as_slice(), name.as_str()),
             ([], "content") | (["content"], "pane") | (["content", "pane"], "header")
         );
-        let allowed = match (parents.as_slice(), name.as_str()) {
+        let allowed = matches!(
+            (parents.as_slice(), name.as_str()),
             (
                 [],
                 "hidden"
@@ -135,18 +136,15 @@ fn read_fields(raw: &Value, path: &mut Vec<String>, fields: &mut Vec<Field>) -> 
                 | "ui_font"
                 | "terminal_padding"
                 | "terminal_opacity",
-            ) => true,
-            (
+            ) | (
                 ["content", "pane"],
                 "gap" | "background" | "shadow" | "border" | "focus" | "focus_lone" | "veil"
                 | "radius" | "corners" | "lone",
-            ) => true,
-            (
+            ) | (
                 ["content", "pane", "header"],
                 "height" | "position" | "reveal" | "program_background",
-            ) => true,
-            _ => false,
-        };
+            )
+        );
         path.push(name.clone());
         if branch {
             if !value.as_object().is_some_and(|object| !object.is_empty()) {

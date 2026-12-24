@@ -499,6 +499,21 @@ enum LaunchTarget {
     Split { target: String, axis: Axis },
 }
 
+/// Terminal blocks (id, address) and mod slots (key, instance).
+type VisibleSlots = (Vec<(String, String)>, Vec<(String, Instance)>);
+
+/// What a new terminal runs: a command, or an agent's task.
+struct Start<'a> {
+    argv: Option<Vec<String>>,
+    task: Option<&'a str>,
+}
+
+/// A new space's name and its first tab's.
+struct SpaceNames<'a> {
+    space: &'a str,
+    tab: Option<&'a str>,
+}
+
 struct TerminalLaunch {
     target: LaunchTarget,
     machine: Option<String>,
@@ -993,12 +1008,14 @@ impl AppWindow {
                 let notice = crate::wsl::active().map(|_| mods::new_overlay_id());
                 let fresh = loop {
                     let (delay, message) = reconnect_wait(crate::wsl::active(), failures);
-                    if failures == 3 && let (Some(message), Some(id)) = (message, notice.as_ref()) {
-                        if this.update_in(cx, |this, window, cx| {
+                    if failures == 3 && let (Some(message), Some(id)) = (message, notice.as_ref())
+                        && this.update_in(cx, |this, window, cx| {
                             this.open_overlay(id.clone(), json!({"kind":"toast", "notification":{
                                 "title":message, "body":"Herdr will reconnect automatically. Your last layout is kept.", "level":"warning"
                             }}), window, cx);
-                        }).is_err() { return; }
+                        }).is_err()
+                    {
+                        return;
                     }
                     cx.background_executor().timer(delay).await;
                     if let Ok(core) = cx.background_executor().spawn(async { Core::connect() }).await {
@@ -1563,7 +1580,7 @@ impl AppWindow {
     // ---- making the screen match the model ---------------------------------
 
     /// Visible slots: terminal blocks (id → address) and mod slots (key → instance).
-    fn visible(&self) -> (Vec<(String, String)>, Vec<(String, Instance)>) {
+    fn visible(&self) -> VisibleSlots {
         let mut terms = Vec::new();
         let mut mods = Vec::new();
         let visit = |n: &Node, terms: &mut Vec<(String, String)>, mods: &mut Vec<(String, Instance)>| match n.content() {
@@ -2896,7 +2913,7 @@ impl AppWindow {
                 let repo = last.as_ref().is_none_or(|l| l.cwd != cwd || l.repo); // until git says otherwise
                 self.folders_checked.insert(addr.clone(), FolderCheck { at: Instant::now(), cwd: cwd.clone(), busy, repo });
                 // Another machine's terminal (`vps/t7`): git runs there.
-                todo.entry((addr.split_once('/').map(|(m, _)| m.to_owned()), cwd)).or_insert_with(Vec::new).push(addr.clone());
+                todo.entry((addr.split_once('/').map(|(m, _)| m.to_owned()), cwd)).or_default().push(addr.clone());
             } else if let Some(last) = last {
                 last.busy = busy;
             }
@@ -2960,7 +2977,7 @@ impl AppWindow {
             }
             if closed && self.model.address_of(block).as_deref() == Some(t.address.as_str()) {
                 self.model.remove_pane(block);
-                return self.sync(window, cx);
+                self.sync(window, cx);
             }
         }
         // Otherwise the next listing checks closure; core owns lost terminals.
@@ -3061,7 +3078,7 @@ impl AppWindow {
                         Some(shell) => shell.command(cwd.as_deref().unwrap_or_default()),
                         None => (argv, Vec::new()),
                     };
-                    core.run(argv, cwd, env, labels.clone(), on, launch.size, display.clone())
+                    core.run(crate::hc::Program { argv, cwd, extra: env, labels: labels.clone(), on, size: launch.size, display: display.clone() })
                 };
                 match run(argv.to_vec(), cwd.clone()) {
                     // A machine without sh may have PowerShell instead.
@@ -3197,7 +3214,7 @@ impl AppWindow {
     /// A space with its first tab and terminal, shown at once unless focus is false.
     /// `machine`: another machine (`hc machine ls`). Without `folder`, it starts in the
     /// focused pane's folder when that pane is on the same machine, else in that machine's home.
-    fn prepare_space(&mut self, name: &str, folder: Option<String>, ctx_name: Option<&str>, argv: Option<Vec<String>>, task: Option<&str>, machine: Option<String>, focus: bool, window: &Window) -> TerminalLaunch {
+    fn prepare_space(&mut self, names: SpaceNames, folder: Option<String>, start: Start, machine: Option<String>, focus: bool, window: &Window) -> TerminalLaunch {
         let follow = folder.is_none();
         let on = machine.as_deref();
         // The focused pane's folder only means something on its own machine.
@@ -3209,16 +3226,16 @@ impl AppWindow {
         let size = self.initial_size(&Tab::new(&ctx, "", &pane, "").root, &pane, window);
         TerminalLaunch {
             target: LaunchTarget::Space {
-                name: name.trim().to_owned(),
-                tab_name: ctx_name.unwrap_or_default().trim().to_owned(),
+                name: names.space.trim().to_owned(),
+                tab_name: names.tab.unwrap_or_default().trim().to_owned(),
             },
-            argv: Self::agent_argv(argv, task, on), shell: None,
+            argv: Self::agent_argv(start.argv, start.task, on), shell: None,
             machine, space, tab: ctx, pane, focus, cwd: folder, follow, size,
         }
     }
 
     /// A tab in a space (default: the shown one), shown at once unless focus is false.
-    fn prepare_tab(&mut self, space: Option<String>, name: &str, folder: Option<String>, argv: Option<Vec<String>>, task: Option<&str>, focus: bool, window: &Window) -> Result<TerminalLaunch, String> {
+    fn prepare_tab(&mut self, space: Option<String>, name: &str, folder: Option<String>, start: Start, focus: bool, window: &Window) -> Result<TerminalLaunch, String> {
         let space = space.or_else(|| self.model.active_space().map(|p| p.id.clone())).ok_or("no space yet: make one first (space.new)")?;
         if self.model.space(&space).is_none() {
             return Err(format!("no space {space:?}"));
@@ -3230,7 +3247,7 @@ impl AppWindow {
         let size = self.initial_size(&Tab::new(&ctx, "", &pane, "").root, &pane, window);
         Ok(TerminalLaunch {
             target: LaunchTarget::Tab { name: name.trim().to_owned() },
-            argv: Self::agent_argv(argv, task, on.as_deref()), shell: None,
+            argv: Self::agent_argv(start.argv, start.task, on.as_deref()), shell: None,
             machine: on, space, tab: ctx, pane, focus, cwd: folder, follow, size,
         })
     }
@@ -3673,25 +3690,24 @@ impl AppWindow {
         let tab_args = || (
             Self::arg(args, "name").unwrap_or_default(),
             Self::owned(args, "folder"),
-            Self::argv(args),
-            Self::arg(args, "task"),
+            Start { argv: Self::argv(args), task: Self::arg(args, "task") },
         );
         let mut launch = match name {
             "space.new" => {
-                let (title, folder, argv, task) = tab_args();
+                let (title, folder, start) = tab_args();
                 let focus = Self::focus(args).ok_or("space.new focus is true or false")?;
                 let machine = Self::owned(args, "machine").filter(|m| !m.is_empty());
-                self.prepare_space(title, folder, Self::arg(args, "tab"), argv, task, machine, focus, window)
+                self.prepare_space(SpaceNames { space: title, tab: Self::arg(args, "tab") }, folder, start, machine, focus, window)
             }
             "tab.new" if Self::arg(args, "mod").is_none() => {
-                let (title, folder, argv, task) = tab_args();
+                let (title, folder, start) = tab_args();
                 let focus = Self::focus(args).ok_or("tab.new focus is true or false")?;
                 // A person's new tab with no space open starts one. Null counts as omitted:
                 // a mod's `{ space: space?.id }` arrives as null when no space is open.
                 if person && Self::arg(args, "space").is_none() && self.model.active_space().is_none() {
-                    self.prepare_space("", folder, Some(title), argv, task, None, focus, window)
+                    self.prepare_space(SpaceNames { space: "", tab: Some(title) }, folder, start, None, focus, window)
                 } else {
-                    self.prepare_tab(Self::owned(args, "space"), title, folder, argv, task, focus, window)?
+                    self.prepare_tab(Self::owned(args, "space"), title, folder, start, focus, window)?
                 }
             }
             "pane.split" if Self::arg(args, "mod").is_none() => {
@@ -3707,7 +3723,7 @@ impl AppWindow {
                         let title = Self::arg(args, "name")
                             .or_else(|| argv.as_ref()?.first().map(|p| p.rsplit('/').next().unwrap_or(p)))
                             .unwrap_or("shell").to_owned();
-                        self.prepare_tab(None, &title, folder, argv, None, true, window)?
+                        self.prepare_tab(None, &title, folder, Start { argv, task: None }, true, window)?
                     }
                 }
             }
@@ -4256,10 +4272,10 @@ impl AppWindow {
                     return self.fail(format!("{name:?} isn't a layout Herdr ships"));
                 };
                 // Theirs is kept under a name nothing else has (never over an older one).
-                if layout_path(&name).exists() {
-                    if let Err(e) = std::fs::rename(layout_path(&name), aside(&layout_path(&name), "old")) {
-                        return self.fail(format!("cannot set layouts/{name}.json aside: {e}"));
-                    }
+                if layout_path(&name).exists()
+                    && let Err(e) = std::fs::rename(layout_path(&name), aside(&layout_path(&name), "old"))
+                {
+                    return self.fail(format!("cannot set layouts/{name}.json aside: {e}"));
                 }
                 if !write_atomic(&layout_path(&name), text) {
                     return self.fail(format!("cannot write layouts/{name}.json"));
@@ -5236,7 +5252,7 @@ impl AppWindow {
 
     fn pane_style(&self) -> Option<&PaneFrame> {
         self.shown_chrome().visible_blocks().into_iter().find_map(|n| match n.content() {
-            Some(Content::Context { pane, .. }) => pane.as_ref(),
+            Some(Content::Context { pane, .. }) => pane.as_deref(),
             _ => None,
         })
     }
@@ -5536,7 +5552,7 @@ impl AppWindow {
                     Some(tab) => {
                         let style = self.pane_style();
                         let frame = style.and_then(|style| pane_size::TabFrame::for_tab(style, tab));
-                        let tab_scope = match (pane.as_ref(), style) {
+                        let tab_scope = match (pane.as_deref(), style) {
                             (Some(pane), Some(style)) if std::ptr::eq(pane, style) => scope.for_tab(n, &tab.root, style),
                             _ => scope,
                         };
@@ -9487,7 +9503,8 @@ export default class TestSettings extends Settings {
             this.initial_view = Some(saved);
             // A new space starts its terminal first: it isn't shown yet when mac loads.
             this.core = crate::hc::with_test_rpc(|_| Some(Ok(json!({ "address": "t9" }))));
-            let cases: [(Option<(&str, serde_json::Value, bool)>, &str); 8] = [
+            type Case = (Option<(&'static str, serde_json::Value, bool)>, &'static str);
+            let cases: [Case; 8] = [
                 (None, "mac/s"),
                 (Some(("space.select", json!({ "id": "s2" }), true)), "s2"),
                 (Some(("space.select", json!({ "id": "s" }), true)), "s"),

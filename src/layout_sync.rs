@@ -48,14 +48,14 @@ pub struct PaneClick {
 
 fn pane(n: &Node) -> Option<&PaneFrame> {
     match n.content() {
-        Some(Content::Context { pane, .. }) => pane.as_ref(),
+        Some(Content::Context { pane, .. }) => pane.as_deref(),
         _ => None,
     }
 }
 
 fn pane_mut(n: &mut Node) -> Option<&mut PaneFrame> {
     match &mut n.kind {
-        Kind::Block { content: Content::Context { pane, .. } } => pane.as_mut(),
+        Kind::Block { content: Content::Context { pane, .. } } => pane.as_deref_mut(),
         _ => None,
     }
 }
@@ -368,8 +368,8 @@ mod tests {
         edited.find_mut("side").unwrap().size = Some(Size::Px { px: 200.0 });
         let mut s2 = s.clone();
         s2.forget_edited(&file, &edited);
-        assert!(s2.nodes.get("side").is_none());
-        assert!(s2.nodes.get("panel").is_some());
+        assert!(!s2.nodes.contains_key("side"));
+        assert!(s2.nodes.contains_key("panel"));
     }
 
     #[test]
