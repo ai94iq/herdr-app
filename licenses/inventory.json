@@ -43,7 +43,7 @@
   "components": [
     {
       "name": "Ghostty (libghostty-vt)",
-      "source": "https://github.com/ghostty-org/ghostty/tree/291fd050b9e9c293c8adb6a140742649b7e42d3a",
+      "source": "https://github.com/ghostty-org/ghostty/tree/83fb95624b0439ee660c2679b43b38c8b63769cd",
       "files": [
         "vendor/ghostty/LICENSE"
       ]
@@ -79,7 +79,7 @@
     },
     {
       "name": "uucode and its Unicode data / UTF-8 decoder",
-      "source": "https://github.com/jacobsandlund/uucode/tree/9d55524551411b493cca41ca06363625d90aff1e",
+      "source": "https://github.com/jacobsandlund/uucode/tree/ea62149739404a73c202b48a33bf6dd2af4bd9b0",
       "files": [
         "licenses/uucode.txt",
         "licenses/uucode-LICENSE_Bjoern_Hoehrmann.txt",
