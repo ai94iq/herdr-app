@@ -296,7 +296,7 @@ fn surface_key(module: &host_modules::HostModule) -> String {
         hash.update(name.as_bytes());
         hash.update([0]);
     }
-    format!("{:x}", hash.finalize())
+    hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub(super) fn link_key() -> String {

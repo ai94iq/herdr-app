@@ -503,10 +503,11 @@ unsafe extern "C" fn on_clipboard_write(_t: GhosttyTerminal, userdata: *mut c_vo
 /// PNG decoding for kitty graphics (libghostty-vt leaves it to the embedder).
 unsafe extern "C" fn decode_png(_ud: *mut c_void, alloc: *const GhosttyAllocator, data: *const u8, len: usize, out: *mut GhosttySysImage) -> bool {
     let bytes = unsafe { std::slice::from_raw_parts(data, len) };
-    let mut decoder = png::Decoder::new(bytes);
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA);
     let Ok(mut reader) = decoder.read_info() else { return false };
-    let mut buf = vec![0; reader.output_buffer_size()];
+    let Some(size) = reader.output_buffer_size() else { return false };
+    let mut buf = vec![0; size];
     let Ok(info) = reader.next_frame(&mut buf) else { return false };
     let (w, h) = (info.width, info.height);
     let rgba: Vec<u8> = match info.color_type {

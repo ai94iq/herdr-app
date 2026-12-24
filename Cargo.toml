@@ -23,9 +23,9 @@ herdr-shell = { path = "crates/herdr-shell" }
 gpui-base = { path = "vendor/gpui-kit/crates/base" }
 anyhow = "1"
 async-channel = "2"
-base64 = "0.22"
+base64 = "0.23"
 image = { version = "0.25", default-features = false, features = ["png", "tiff", "bmp"] }
-png = "0.17"
+png = "0.18"
 ttf-parser = "0.25"
 smallvec = "1"
 serde = { version = "1", features = ["derive"] }
@@ -33,10 +33,10 @@ serde_json = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-bidi = "0.3.18"
-fancy-regex = "0.19"
+fancy-regex = "0.22"
 regex = "1"
-notify = "7"
-sha2 = "0.10"
+notify = "9"
+sha2 = "0.11"
 
 [[test]]
 name = "shot_pixels"
@@ -51,7 +51,7 @@ herdr-shell = { path = "crates/herdr-shell", features = ["render-test-support"] 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_wgpu = { package = "gpui-pre-wgpu", path = "vendor/gpui-pre-wgpu", features = ["test-support"] }
 skrifa = "=0.44.0"
-swash = "=0.2.10"
+swash = "=0.2.11"
 tiny-skia = { version = "=0.11.4", default-features = false, features = ["std", "simd"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

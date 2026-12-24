@@ -146,7 +146,7 @@ fn third_party_notices_are_current_and_complete() {
         } else {
             content
         };
-        let hash = format!("{:x}", Sha256::digest(content.as_bytes()));
+        let hash = Sha256::digest(content.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
         assert!(
             notices
                 .lines()

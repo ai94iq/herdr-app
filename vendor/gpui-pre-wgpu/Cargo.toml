@@ -133,7 +133,7 @@ features = [
 ]
 
 [dependencies.swash]
-version = "0.2.6"
+version = "0.2.11"
 
 # HERDR: COLRv1 vector color-emoji rasterizer.
 [dependencies.skrifa]
