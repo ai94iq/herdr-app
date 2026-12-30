@@ -10351,10 +10351,10 @@ export default class Probe extends View {
         assert_eq!(crate::mods::shared("probe.button"), Some(json!(true)), "the clicked floating button kept the keyboard");
         assert!(!has_keys(cx, "pa"), "the click on the floating button left the keyboard there");
 
-        // Carrying the block is not typing: dropping it gives the keyboard back to the pane.
-        cx.simulate_mouse_down(at, gpui::MouseButton::Left, Default::default());
+        // Carrying a block is not typing: dropping it gives the keyboard back to the pane.
+        cx.simulate_mouse_down(blank, gpui::MouseButton::Left, Default::default());
         settle(cx);
-        let away = gpui::point(at.x, at.y - gpui::px(80.0));
+        let away = gpui::point(blank.x, blank.y - gpui::px(80.0));
         cx.simulate_mouse_move(away, Some(gpui::MouseButton::Left), Default::default());
         settle(cx);
         cx.simulate_mouse_up(away, gpui::MouseButton::Left, Default::default());

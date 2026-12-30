@@ -301,7 +301,7 @@ impl AppWindow {
         if selection.refocus {
             cx.defer_in(window, |this, window, cx| {
                 if gpui_base::TextSelection::selected_text(window, cx).trim().is_empty() {
-                    this.refocus(false, window, cx);
+                    this.refocus(true, window, cx);
                 }
             });
         }
