@@ -1777,7 +1777,11 @@ mod dead_key_tests {
     };
     use windows::core::w;
 
+    /// The loaded keyboard layouts belong to the process, so one test uses them at a time.
+    static LAYOUTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     struct KeyboardQueue {
+        _layouts: std::sync::MutexGuard<'static, ()>,
         original_layout: HKL,
         layout: HKL,
         already_loaded: bool,
@@ -1786,6 +1790,7 @@ mod dead_key_tests {
 
     impl KeyboardQueue {
         fn new() -> Self {
+            let layouts = LAYOUTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             unsafe {
                 let original_layout = GetKeyboardLayout(0);
                 let mut loaded = vec![HKL::default(); GetKeyboardLayoutList(None) as usize];
@@ -1811,6 +1816,7 @@ mod dead_key_tests {
                     .unwrap()
                 });
                 Self {
+                    _layouts: layouts,
                     original_layout,
                     layout,
                     already_loaded: loaded.contains(&layout),
