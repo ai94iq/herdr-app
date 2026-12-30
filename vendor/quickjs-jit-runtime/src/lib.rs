@@ -2875,8 +2875,6 @@ impl ProductionBackend {
                 });
                 keys
             };
-            // HERDR: longbridge/quickjs-jit#38. Copy the global call feedback
-            // only for refreshes that queue, not for every rejected candidate.
             let refreshes = candidates
                 .into_iter()
                 .filter_map(|key| {

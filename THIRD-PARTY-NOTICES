@@ -2,8 +2,8 @@ Herdr third-party notices
 =========================
 Regenerate with just notices. See licenses/README.md.
 
-Input-SHA256: 645d47509f0b76e5ea5213b679d4402c58b082c88974170fb9d44a0474138bf7 Cargo.lock
-Input-SHA256: c0398b8573144553451ae239b9c0a4df28a3aa7e353fb3402a4e4683d058bfd9 Cargo.toml
+Input-SHA256: b09b8eeb47ee61d384fc69a1bfa43bf19d7775413a9936358457aa394b9f0763 Cargo.lock
+Input-SHA256: 8c041ec60ffff7fdf624907d71a5baaefb7f8b60abae1a5e589b2539853c0b59 Cargo.toml
 Input-SHA256: c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4 LICENSE
 Input-SHA256: e58cb0de2dde300bcda769ca993fde2737f42c0274082f038621ab22975a49e2 about.toml
 Input-SHA256: 84a7a98c82140fb12c37fe42b93805baa16024cb3e5acc599b7ffe612c55d847 assets/fonts/LICENSE-SymbolsNerdFont.txt
@@ -12,7 +12,7 @@ Input-SHA256: e5e56b793839774266243b8dd89c618f2962f098a2076757a5f2839c27eaaabd a
 Input-SHA256: ba5540eb692fd60596748aac4abecb7e16bcca5b7794fb7dbc125783d7b99c2d crates/ghostty-sys/Cargo.toml
 Input-SHA256: 3dd955195abb0437e2b1f4cf2a687b433d81407ab14fa565c6113ed3c21a8b9c crates/ghostty-sys/build.rs
 Input-SHA256: 7065692f9a4f22c207934c77dc671eab627b1339976e83f5c6fe98b66a16e4ea crates/ghostty-sys/kitty-upload.patch
-Input-SHA256: ff654fecc9bcef017343be18af1631dc9aa548e37a085fceabdd6b37084ec55f crates/herdr-shell/Cargo.toml
+Input-SHA256: 690d66dcb61b33982f5f3e037d62b0e28a9e6a3b3729306769804b7e2874bf08 crates/herdr-shell/Cargo.toml
 Input-SHA256: d1b0449e5478c574ba4f686c2656df7fe77d66821a61f8b6ed3378a58ed9a811 crates/herdr-shell/LICENSE-APACHE
 Input-SHA256: add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a defaults/icons/LICENSE-LobeHub.txt
 Input-SHA256: b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57 defaults/icons/LICENSE-Lucide.txt
@@ -34,7 +34,7 @@ Input-SHA256: f8ac2c75e7f629a87565c80d61ff9fe5aa15cdea0bda997d52a4dc13fdbd19cb l
 Input-SHA256: 5c537d6853e005298a285d508cff9ac7192cea23576c840d485b2b586a7ff177 licenses/Zig.txt
 Input-SHA256: d25e82e26acd42ca3ccc9993622631163425b869b9e16284226d534cff6470f2 licenses/highway-BSD3.txt
 Input-SHA256: 43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1 licenses/highway.txt
-Input-SHA256: 0bcbc18013fb6e34c7acd2d1c5c7a8cceb19fb2c766713b551c646fa4c9beb0f licenses/inventory.json
+Input-SHA256: 2fa9bdeb41587b164330e66cede7ecb6229c8f0a63ea145eedc1e6e9f769150f licenses/inventory.json
 Input-SHA256: f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af licenses/musl.txt
 Input-SHA256: 204bbed08ddeeecb362b4da36d3479a0167b7356a9d6024a24f9833affbe228a licenses/simdutf-TH.txt
 Input-SHA256: fc8dbc04e03ad4efc08a647ffe7f995b811a95bc04c0e85a56d5277c6593fa5f licenses/simdutf.txt
@@ -69,7 +69,7 @@ Input-SHA256: a1bd3a6c26cfb927cf58bc26b193bc68ffdbd48c11f52989b755b8a8aa0b28c2 v
 Input-SHA256: 752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a vendor/gpui-pre-windows/LICENSE-APACHE
 Input-SHA256: fd0385cf550b5c8048651d2e3ffb0ac7fac307df86cdda0dfc2f81f222575e9f vendor/gpui-pre/Cargo.toml
 Input-SHA256: 752daf2fb234ca4a1fa372c073fe127f44b7b90fd2529ae44273a64f9d53da7a vendor/gpui-pre/LICENSE-APACHE
-Input-SHA256: b0e1934bceb57963c3c9c433903caf4e97bdbe91c1827ab63ccb7b4e9cc69c32 vendor/quickjs-jit-runtime/Cargo.toml
+Input-SHA256: 7245e33768cabd790f8d578199a665130a19effe379dccbc095e83bad46af984 vendor/quickjs-jit-runtime/Cargo.toml
 Input-SHA256: 976ad3d07927343ab99b31510625acba89eac8e0e517c712925620ddeda91b70 vendor/quickjs-jit-runtime/LICENSE
 
 Cargo dependencies
@@ -702,7 +702,7 @@ Apache License 2.0 (Apache-2.0)
 
 ----------------------------------------------------------------------
 Apache License 2.0 (Apache-2.0)
-  quickjs-jit-stdlib 0.15.3 — https://github.com/longbridge/quickjs-jit
+  quickjs-jit-stdlib 0.15.5 — https://github.com/longbridge/quickjs-jit
 
 
                                  Apache License
@@ -7280,7 +7280,7 @@ limitations under the License.
 Apache License 2.0 (Apache-2.0)
   core_detect 1.0.0 — https://github.com/thomcc/core_detect
   gif 0.14.2 — https://github.com/image-rs/image-gif
-  rsa 0.10.0-rc.19 — https://github.com/RustCrypto/RSA
+  rsa 0.10.0 — https://github.com/RustCrypto/RSA
   weezl 0.1.12 — https://github.com/image-rs/weezl
 
                               Apache License
@@ -15448,14 +15448,14 @@ THE SOFTWARE.
 
 ----------------------------------------------------------------------
 MIT License (MIT)
-  zbus 5.19.1 — https://github.com/z-galaxy/zbus/
-  zbus 6.7.0 — https://github.com/z-galaxy/zbus/
+  zbus 5.19.2 — https://github.com/z-galaxy/zbus/
+  zbus 6.11.1 — https://github.com/z-galaxy/zbus/
   zbus_macros 5.19.2 — https://github.com/z-galaxy/zbus/
-  zbus_macros 6.7.0 — https://github.com/z-galaxy/zbus/
+  zbus_macros 6.11.1 — https://github.com/z-galaxy/zbus/
   zbus_names 4.3.5 — https://github.com/z-galaxy/zbus/
-  zbus_utils 6.2.0 — https://github.com/z-galaxy/zbus/
+  zbus_utils 6.2.2 — https://github.com/z-galaxy/zbus/
   zbus_xml 5.2.1 — https://github.com/z-galaxy/zbus/
-  zvariant 5.15.1 — https://github.com/z-galaxy/zbus/
+  zvariant 5.15.2 — https://github.com/z-galaxy/zbus/
   zvariant_derive 5.15.1 — https://github.com/z-galaxy/zbus/
 
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
@@ -15518,7 +15518,7 @@ DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------
 MIT License (MIT)
-  zocket 0.2.1 — https://github.com/z-galaxy/zocket
+  zocket 0.3.0 — https://github.com/z-galaxy/zocket
 
 Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
 
@@ -15549,7 +15549,7 @@ DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------
 MIT License (MIT)
-  zruntime 0.2.5 — https://github.com/z-galaxy/zruntime
+  zruntime 0.3.1 — https://github.com/z-galaxy/zruntime
 
 Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
 
@@ -15577,9 +15577,10 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-The broadcast channel (`src/broadcast.rs`), its tests (`src/tests/broadcast.rs`) and its
-benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
-(https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+The broadcast channel (`src/broadcast/` and `src/sync/broadcast.rs`), its tests
+(`src/tests/broadcast.rs`) and its benchmark (`benches/broadcast.rs`) come from the
+async-broadcast crate (https://github.com/smol-rs/async-broadcast), under the license above and
+this notice:
 
 Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 
@@ -15943,7 +15944,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ----------------------------------------------------------------------
 MIT License (MIT)
-  quickjs-jit 0.15.3 — https://github.com/longbridge/quickjs-jit
+  quickjs-jit 0.15.5 — https://github.com/longbridge/quickjs-jit
 
 MIT License
 
@@ -16214,8 +16215,8 @@ SOFTWARE.
 
 ----------------------------------------------------------------------
 MIT License (MIT)
-  quickjs-jit-core 0.15.3 — https://github.com/longbridge/quickjs-jit
-  quickjs-jit-macro 0.15.3 — https://github.com/longbridge/quickjs-jit
+  quickjs-jit-core 0.15.5 — https://github.com/longbridge/quickjs-jit
+  quickjs-jit-macro 0.15.5 — https://github.com/longbridge/quickjs-jit
   base64-simd 0.8.0 — https://github.com/Nugine/simd
   block2 0.6.2 — https://github.com/madsmtm/objc2
   brotli-decompressor 6.4.2 — https://github.com/dropbox/rust-brotli-decompressor
@@ -16338,7 +16339,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------
 MIT License (MIT)
-  quickjs-jit-runtime 0.15.3 — https://github.com/longbridge/quickjs-jit
+  quickjs-jit-runtime 0.15.5 — https://github.com/longbridge/quickjs-jit
 
 MIT License
 
@@ -16450,7 +16451,7 @@ MIT License (MIT)
   zbus-lockstep-macros 0.5.2 — https://github.com/luukvanderduim/zbus-lockstep
   zbus-lockstep 0.5.2 — https://github.com/luukvanderduim/zbus-lockstep
   zmij 1.0.23 — https://github.com/dtolnay/zmij
-  zvariant_utils 4.2.0 — https://github.com/z-galaxy/zbus/
+  zvariant_utils 4.2.1 — https://github.com/z-galaxy/zbus/
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -17236,8 +17237,8 @@ SOFTWARE.
 
 ----------------------------------------------------------------------
 MIT License (MIT)
-  quickjs-jit 0.15.3 — https://github.com/longbridge/quickjs-jit
-  quickjs-jit-sys 0.15.3 — https://github.com/longbridge/quickjs-jit
+  quickjs-jit 0.15.5 — https://github.com/longbridge/quickjs-jit
+  quickjs-jit-sys 0.15.5 — https://github.com/longbridge/quickjs-jit
 
 The MIT License (MIT)
  
@@ -18608,7 +18609,7 @@ END OF TERMS AND CONDITIONS
 
 ----------------------------------------------------------------------
 LLRT (bundled by quickjs-jit-stdlib)
-https://github.com/longbridge/quickjs-jit/tree/fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f/stdlib
+https://github.com/longbridge/quickjs-jit/tree/fe24bc4bc705c046960df34d677e0f40b3f6d007/stdlib
 
 --- licenses/LLRT-NOTICE.txt ---
 quickjs-jit-stdlib
@@ -18625,7 +18626,7 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 
 ----------------------------------------------------------------------
 QuickJS / quickjs-ng (embedded by quickjs-jit-sys)
-https://github.com/longbridge/quickjs-jit/tree/fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f/sys/quickjs
+https://github.com/longbridge/quickjs-jit/tree/fe24bc4bc705c046960df34d677e0f40b3f6d007/sys/quickjs
 
 --- licenses/QuickJS.txt ---
 The MIT License (MIT)

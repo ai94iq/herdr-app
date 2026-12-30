@@ -24,7 +24,7 @@ To upgrade a crate later, import the new pristine tarball and replay only the `f
 | `gpui-pre-apple` | `vendor/gpui-pre-apple` | `0.3.14` | 6 | Updated `0.3.8 -> 0.3.14` (A1 narrowed; A3 moved from `gpui-pre-macos`; A4 backports zed `#67486` `CADisplayLink`; A5 adds the activity check for M11; A6 backports zed `#67878` link rebuild) |
 | `gpui-pre-macos` | `vendor/gpui-pre-macos` | `0.3.14` | 10 | Updated `0.3.8 -> 0.3.14` (M1 dropped; M2 narrowed to macOS <= 13; M6 moved to A3; M8 added for Rust 1.95.0; M9 keeps `Selection` blur below macOS 26; M10 backports zed `#67486` `CADisplayLink`; M11 draws `CADisplayLink` ticks from the main queue; M12 backports zed `#67878` link rebuild on visibility) |
 | `gpui-pre-windows` | `vendor/gpui-pre-windows` | `0.3.14` | 8 | Updated `0.3.8 -> 0.3.14` (Win6 dropped; Win7 reshaped; Win8 pauses VSync; Win9 ends IME compositions) |
-| `quickjs-jit-runtime` | `vendor/quickjs-jit-runtime` | `0.15.3` | 2 | Updated `0.12.11 -> 0.15.3`; Q1 and Q2 replayed without conflicts. The unused-code gates for builds without `test-support` are ours |
+| `quickjs-jit-runtime` | `vendor/quickjs-jit-runtime` | `0.15.5` | 1 | Updated `0.15.3 -> 0.15.5`; Q1 is upstream now, Q2 stays. The unused-code gates for builds without `test-support` are ours |
 | `zed-xim` | `vendor/zed-xim` | `0.4.0-zed` | 2 | Kept untouched (`gpui-pre-linux 0.3.14` still pins `0.4.0-zed`) |
 | `xim-ctext` | `vendor/xim-ctext` | `0.3.0` | 1 | Kept untouched (`zed-xim 0.4.0-zed` still pins `0.3.0`) |
 | `gpui-base` | `vendor/gpui-kit/crates/base` | `832cfdc0` (v0.11.0+) | 28 | Updated `1ccf011 -> 832cfdc0` (B1, B6, B7 dropped; B5 literal HTML; B13–B28, B30 preserve master input, focus, scroll, selection, slider, scrollbar, tab-stop, backspace, and caret behavior; B31 replaces `instant`; B32 keeps inline code intact when wrapping; tested on Linux via `just test-base`) |
@@ -137,15 +137,14 @@ Pristine import commit: `chore(vendor): import gpui-pre-windows 0.3.14`
 
 ---
 
-## 7. `quickjs-jit-runtime` (`vendor/quickjs-jit-runtime`, base `0.15.3`)
+## 7. `quickjs-jit-runtime` (`vendor/quickjs-jit-runtime`, base `0.15.5`)
 
-> Updated `0.12.11 -> 0.15.3` (`fcb78cb`). Q1 and Q2 are still missing there. `quickjs-jit-stdlib` now depends on `quickjs-jit` directly.
+> Updated `0.15.3 -> 0.15.5` (`fe24bc4`). Q1 (`#38`) is in it; Q2 is still missing. `quickjs-jit-stdlib` now depends on `quickjs-jit` directly.
 
-| ID | Commit | What | Why | Upstream status (`0.15.3`) | How it is tested | Delete when |
+| ID | Commit | What | Why | Upstream status (`0.15.5`) | How it is tested | Delete when |
 | --- | --- | --- | --- | --- | --- | --- |
-| Q1 | `d47cb43` (`longbridge/quickjs-jit#38`) | Avoids cloning the global call-feedback table for rejected baseline-refresh candidates. | Eliminates ~40% main-thread CPU overhead in JS mods with many small object-returning functions. | **Missing** (PR `#38` open; `0.15.3` still calls `self.feedback.snapshot(...)` before `call_ready \|\| property_ready`). | `cargo test -p quickjs-jit-runtime cold_refresh_candidates_do_not_clone_unrelated_call_feedback` (with `compiler` + `test-support` features). | `longbridge/quickjs-jit#38` merges and ships in a released version. |
-| Q2 | `0fa2b61` | Calls `self.maintenance_if_due(false)` instead of unconditional `self.maintenance()` inside `ProductionBackend::poll`. | Stops full feedback-table scans before/after every pending QuickJS promise job. | **Missing** (`0.15.3` still calls `self.maintenance()` unconditionally). | Run a mod with rapid `Promise.resolve()` / async polling loop and verify low main-thread CPU while JIT still compiles hot functions. | Upstream merges throttled maintenance in `poll()`. |
-| *(pkg)* | `d47cb43` | Strips vendored tests/benches/fuzz/examples/bins (`autobins`/`autotests = false`). | Keeps workspace clean and build fast. | N/A (vendoring packaging). | `cargo check`. | Delete when Q1 and Q2 are deleted. |
+| Q2 | `0fa2b61` | Calls `self.maintenance_if_due(false)` instead of unconditional `self.maintenance()` inside `ProductionBackend::poll`. | Stops full feedback-table scans before/after every pending QuickJS promise job. | **Missing** (`0.15.5` still calls `self.maintenance()` unconditionally). | Run a mod with rapid `Promise.resolve()` / async polling loop and verify low main-thread CPU while JIT still compiles hot functions. | Upstream merges throttled maintenance in `poll()`. |
+| *(pkg)* | `d47cb43` | Strips vendored tests/benches/fuzz/examples/bins (`autobins`/`autotests = false`). | Keeps workspace clean and build fast. | N/A (vendoring packaging). | `cargo check`. | Delete when Q2 is deleted. |
 
 ---
 

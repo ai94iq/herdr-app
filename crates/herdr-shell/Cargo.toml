@@ -33,14 +33,14 @@ gpui-base = { path = "../../vendor/gpui-kit/crates/base", version = "0.11.0", fe
 gpui-fps = { path = "../../vendor/gpui-kit/crates/fps", version = "0.11.0" }
 
 # Keep the bindings, runtime, and standard modules on the same release.
-rquickjs = { package = "quickjs-jit", version = "0.15.3", git = "https://github.com/longbridge/quickjs-jit", rev = "fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f", features = [
+rquickjs = { package = "quickjs-jit", version = "0.15.5", git = "https://github.com/longbridge/quickjs-jit", rev = "fe24bc4bc705c046960df34d677e0f40b3f6d007", features = [
     "macro",
     "loader",
     "jit-abi",
 ], optional = true }
-rquickjs-jit = { package = "quickjs-jit-runtime", version = "0.15.3", git = "https://github.com/longbridge/quickjs-jit", rev = "fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f", features = ["compiler"], optional = true }
+rquickjs-jit = { package = "quickjs-jit-runtime", version = "0.15.5", git = "https://github.com/longbridge/quickjs-jit", rev = "fe24bc4bc705c046960df34d677e0f40b3f6d007", features = ["compiler"], optional = true }
 # Same revision, so the standard modules share our VM.
-quickjs-jit-stdlib = { version = "0.15.3", git = "https://github.com/longbridge/quickjs-jit", rev = "fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f", features = ["zlib-zstd"], optional = true }
+quickjs-jit-stdlib = { version = "0.15.5", git = "https://github.com/longbridge/quickjs-jit", rev = "fe24bc4bc705c046960df34d677e0f40b3f6d007", features = ["zlib-zstd"], optional = true }
 # The date type `gpui_base::Date` is built from, for the calendar binding. Same
 # version as `gpui-base`'s, because the two exchange `jiff::civil::Date` values.
 jiff = "1.0"
