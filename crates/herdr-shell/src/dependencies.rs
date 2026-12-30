@@ -494,6 +494,7 @@ fn git_command() -> Command {
     {
         use std::os::windows::process::CommandExt as _;
         command.creation_flags(windows_git_creation_flags());
+        command.args(["-c", "core.longpaths=true"]);
     }
     command
         .env("GIT_TERMINAL_PROMPT", "0")
