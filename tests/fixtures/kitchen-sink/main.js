@@ -874,7 +874,7 @@ export default class KitchenSink extends View {
         h_flex()
           .h(40)
           .gap(4)
-          .child(div().tooltip("Docs").child(Link.new("ks-link").href("https://example.com").child("Docs")))
+          .child(div().window_control("drag").tooltip("Docs").child(Link.new("ks-link").href("https://example.com").child("Docs")))
           .child(
             Switch.new("ks-switch")
               .checked(this.switched)
