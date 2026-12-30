@@ -53,7 +53,6 @@ use crate::{
 };
 
 use super::{
-    copy_bytes,
     host_modules::{MAX_BRIDGE_ARRAY_ITEMS, bridge_array_len},
     scheduler,
 };
@@ -181,6 +180,11 @@ pub(super) fn read_file<'js>(
     })
 }
 
+pub(super) fn copy_bytes(bytes: &TypedArray<'_, u8>) -> Option<Vec<u8>> {
+    // SAFETY: Copy immediately, before JS can mutate, resize or detach the buffer.
+    unsafe { bytes.as_bytes() }.map(<[u8]>::to_vec)
+}
+
 pub(super) fn write_file<'js>(
     ctx: Ctx<'js>,
     path: String,
@@ -196,10 +200,10 @@ pub(super) fn write_file<'js>(
             )
         })?;
         copy_bytes(&bytes).ok_or_else(|| {
-                Exception::throw_type(
-                    &ctx,
-                    "fs.writeFile(path, contents) received a detached Uint8Array",
-                )
+            Exception::throw_type(
+                &ctx,
+                "fs.writeFile(path, contents) received a detached Uint8Array",
+            )
         })?
     };
     let grant = grant(&ctx, &path, Access::Write)?;

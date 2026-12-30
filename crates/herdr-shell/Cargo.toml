@@ -40,7 +40,7 @@ rquickjs = { package = "quickjs-jit", version = "0.15.3", git = "https://github.
 ], optional = true }
 rquickjs-jit = { package = "quickjs-jit-runtime", version = "0.15.3", git = "https://github.com/longbridge/quickjs-jit", rev = "fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f", features = ["compiler"], optional = true }
 # Same revision, so the standard modules share our VM.
-quickjs-jit-stdlib = { version = "0.15.3", git = "https://github.com/longbridge/quickjs-jit", rev = "fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f", optional = true }
+quickjs-jit-stdlib = { version = "0.15.3", git = "https://github.com/longbridge/quickjs-jit", rev = "fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f", features = ["zlib-zstd"], optional = true }
 # The date type `gpui_base::Date` is built from, for the calendar binding. Same
 # version as `gpui-base`'s, because the two exchange `jiff::civil::Date` values.
 jiff = "1.0"
@@ -70,7 +70,8 @@ serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1"
 smallvec = "1"
 # HERDR: pure-Rust syntax engine (workspace uses regex-fancy, including Windows).
-syntect = { version = "5.3.0", default-features = false, features = [
+# Pin upstream #705 for bounded line parsing until the next release.
+syntect = { version = "5.3.0", git = "https://github.com/trishume/syntect", rev = "debf8875e6ce86e5c807536e336892135688a444", default-features = false, features = [
     "parsing",
     "default-syntaxes",
     "regex-fancy",

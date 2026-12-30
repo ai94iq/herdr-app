@@ -31,6 +31,7 @@
     "licenses/inventory.json",
     "licenses/README.md",
     "crates/ghostty-sys/build.rs",
+    "crates/ghostty-sys/kitty-upload.patch",
     "vendor/ghostty/build.zig.zon",
     "vendor/ghostty/src/build/GhosttyZig.zig",
     "vendor/ghostty/src/build/GhosttyLibVt.zig",
@@ -54,6 +55,11 @@
       "files": [
         "crates/herdr-shell/LICENSE-APACHE"
       ]
+    },
+    {
+      "name": "LLRT (bundled by quickjs-jit-stdlib)",
+      "source": "https://github.com/longbridge/quickjs-jit/tree/fcb78cb24ec33fc4dc33aaab45edaed7a8874b5f/stdlib",
+      "files": ["licenses/LLRT-NOTICE.txt"]
     },
     {
       "name": "QuickJS / quickjs-ng (embedded by quickjs-jit-sys)",

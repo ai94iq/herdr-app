@@ -24,7 +24,7 @@ use tungstenite::{
 };
 
 use super::{
-    super::{copy_bytes, host, scheduler},
+    super::{host, scheduler},
     connect as network_connect,
 };
 
@@ -254,7 +254,7 @@ fn outgoing_message<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> Result<Message> {
     let bytes = TypedArray::<u8>::from_js(ctx, value).map_err(|_| {
         Exception::throw_type(ctx, "WebSocket.write(data) expects a string or Uint8Array")
     })?;
-    let bytes = copy_bytes(&bytes).ok_or_else(|| {
+    let bytes = host::copy_bytes(&bytes).ok_or_else(|| {
         Exception::throw_type(ctx, "WebSocket.write(data) received a detached Uint8Array")
     })?;
     if bytes.len() > MESSAGE_LIMIT {
