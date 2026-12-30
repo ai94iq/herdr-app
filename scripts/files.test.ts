@@ -17,11 +17,11 @@ const platform = process.platform === "win32" ? "windows" : process.platform;
 const directory = loadDirectory(runCommand, platform);
 
 async function filesPanel(root: string, run = runCommand) {
-  const Files = new Function("View", "spaces", "panes", "focused", "exec", "watchFolder", "window", "settings", "Date",
+  const Files = new Function("View", "spaces", "panes", "focused", "exec", "watchFolder", "window", "settings", "layout", "Date",
     source.replace(/^import .*;\r?\n/gm, "").replace("export default class", "return class"))(
     class {}, () => [{ active: true, folder: root }], () => [], () => null,
     async (command: string, args: string[]) => command === "git" ? { code: 128 } : run(command, args),
-    () => new Promise(() => {}), () => ({ platform }), () => ({}), { now: () => now },
+    () => new Promise(() => {}), () => ({ platform }), () => ({}), () => null, { now: () => now },
   );
   let now = 0;
   let tick: (cx: unknown) => void;

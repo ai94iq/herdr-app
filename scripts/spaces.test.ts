@@ -331,6 +331,7 @@ test("refreshMachines preserves reconnecting state while the old machine still r
   view.init({}, h.cx);
   await Promise.all(h.tasks);
   expect(view.reconnecting.jupiter).toEqual(stale);
+});
 
 // The harness stubs the periodic refresh away; these tests want the real one.
 const refreshMachines = (view: any, cx: any) => Object.getPrototypeOf(view).refreshMachines.call(view, cx);
