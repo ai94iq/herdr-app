@@ -1383,6 +1383,7 @@ pub struct ShellRuntime {
     callbacks: RefCell<CallbackArena<Persistent<Function<'static>>>>,
     components: FrozenComponentRegistry,
     component_state_proof: String,
+    runtime_oom: Cell<bool>,
     interactive_inline_layout: Cell<bool>,
     component_states: RefCell<crate::component_registry::RetainedStateStore>,
     pending_component_state_releases: RefCell<Vec<Rc<ApplicationGeneration>>>,
@@ -1880,6 +1881,7 @@ impl ShellRuntime {
             callbacks: RefCell::new(CallbackArena::default()),
             components,
             component_state_proof,
+            runtime_oom: Cell::new(false),
             interactive_inline_layout: Cell::new(false),
             component_states: RefCell::new(Default::default()),
             pending_component_state_releases: RefCell::new(Vec::new()),
@@ -2178,6 +2180,12 @@ impl ShellRuntime {
         let runtime = Self::new_isolated_with_components(FrozenComponentRegistry::default())?;
         runtime.set_global(cx);
         Ok(runtime)
+    }
+
+    /// Consumed by the window outside script execution, even for timer errors
+    /// that never schedule another render.
+    pub fn take_runtime_oom(&self) -> bool {
+        self.runtime_oom.replace(false)
     }
 
     /// HERDR: how much of its heap ceiling this VM holds, from 0 to 1.
@@ -5420,7 +5428,7 @@ impl ShellRuntime {
             let outer = self.active_context.replace(Some(ctx.as_raw()));
             let produced = match body(&ctx) {
                 Ok(value) => Ok(value),
-                Err(error) => Err(CodeError::capture(&ctx, error).into()),
+                Err(error) => Err(CodeError::capture(&ctx, error)),
             };
             self.active_context.set(outer);
             produced
@@ -5431,7 +5439,15 @@ impl ShellRuntime {
                 self.pending_nested
                     .borrow_mut()
                     .truncate(pending_checkpoint);
-                Err(error)
+                // Load/reload failures have their own retry policy. A thrown null
+                // is ambiguous unless the VM is under memory pressure. Sample
+                // memory only on that path, after releasing the context lock.
+                if matches!(scope::current_phase(), Some(ScopePhase::Render | ScopePhase::Layout | ScopePhase::Task))
+                    && (error.oom || (error.null && self.memory_share() >= 0.75))
+                {
+                    self.runtime_oom.set(true);
+                }
+                Err(error.into())
             }
         }
     }
@@ -5914,6 +5930,8 @@ fn read_module_source(path: &Path) -> Result<String> {
         Ok(source)
     };
     read().map_err(|error| CodeError {
+        oom: false,
+        null: false,
         cacheable: !error.downcast_ref::<std::io::Error>().is_some_and(transient_source_io),
         message: format!("{error:#}"),
     }.into())
@@ -10795,6 +10813,8 @@ fn upgrade(runtime: &Weak<ShellRuntime>, ctx: &Ctx<'_>) -> JsResult<Rc<ShellRunt
 /// which is the part an author actually needs.
 #[derive(Debug)]
 struct CodeError {
+    oom: bool,
+    null: bool,
     message: String,
     cacheable: bool,
 }
@@ -10811,6 +10831,8 @@ impl CodeError {
     fn capture(ctx: &Ctx<'_>, error: JsError) -> Self {
         if !matches!(error, JsError::Exception) {
             return Self {
+                oom: matches!(error, JsError::Allocation),
+                null: false,
                 cacheable: matches!(error, JsError::Resolving { .. } | JsError::DuplicateExports | JsError::InvalidExport),
                 message: error.to_string(),
             };
@@ -10824,7 +10846,7 @@ impl CodeError {
                 && error.as_object().get::<_, String>("name").is_ok_and(|name| name == "InternalError")
         });
         let cacheable = !value.is_null() && !interrupted && !out_of_memory;
-        Self { message: describe_exception(&value), cacheable }
+        Self { message: describe_exception(&value), cacheable, oom: out_of_memory, null: value.is_null() }
     }
 }
 
