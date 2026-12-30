@@ -1416,21 +1416,19 @@ impl TerminalView {
         let mut g = self.grid.borrow_mut();
         if g.sync_smooth_scroll() {
             let height = f32::from(g.cell.height) as f64;
-            let speed = crate::settings::get().terminal_scroll_speed as f64;
+            let speed = crate::settings::get().terminal_scroll_speed;
             // X11 reports high-resolution valuators as fractional Lines too.
             // Preserve that distance instead of quantizing it through scroll_steps.
             let wheel = match ev.delta {
-                ScrollDelta::Lines(p) if cfg!(target_os = "macos") && speed == 1.0 => macos_wheel_steps(p.y) as f64,
-                ScrollDelta::Lines(p) if cfg!(target_os = "macos") => macos_wheel_rows(p.y) as f64,
-                ScrollDelta::Lines(p) if ev.touch_phase == TouchPhase::Moved => p.y as f64,
+                ScrollDelta::Lines(p) if cfg!(target_os = "macos") || ev.touch_phase == TouchPhase::Moved => smooth_wheel_rows(p.y, g.vt.rows, speed),
                 _ => 0.0,
             };
             let history = g.history_scroll.as_mut().unwrap();
             history.controller.set_animate_wheel(!cx.reduce_motion());
             match (ev.delta, ev.touch_phase) {
-                (ScrollDelta::Pixels(p), TouchPhase::Moved) => history.controller.touchpad_pixels(f32::from(p.y) as f64 * speed, height),
+                (ScrollDelta::Pixels(p), TouchPhase::Moved) => history.controller.touchpad_pixels(f32::from(p.y) as f64 * speed as f64, height),
                 (ScrollDelta::Pixels(_), TouchPhase::Started) => history.controller.touchpad_pixels(0.0, height),
-                (ScrollDelta::Lines(_), _) => history.controller.wheel_rows(wheel * speed, history.epoch.elapsed()),
+                (ScrollDelta::Lines(_), _) => history.controller.wheel_rows(wheel, history.epoch.elapsed()),
                 _ => {},
             }
             drop(g);
@@ -2082,6 +2080,13 @@ fn scroll_delta_steps(scrolled: &mut Point<f32>, delta: ScrollDelta, phase: Touc
         ScrollDelta::Pixels(p) => point(p.x / cell.width, p.y / cell.height * speed),
     };
     point(scroll_steps(&mut scrolled.x, phase, lines.x, cols as f32), scroll_steps(&mut scrolled.y, phase, lines.y, rows as f32))
+}
+
+fn smooth_wheel_rows(lines: f32, rows: u16, speed: f32) -> f64 {
+    if cfg!(target_os = "macos") {
+        return if speed == 1.0 { macos_wheel_steps(lines) as f64 } else { macos_wheel_rows(lines) as f64 * speed as f64 };
+    }
+    wheel_lines(lines, rows, speed) as f64
 }
 
 fn wheel_lines(lines: f32, extent: u16, speed: f32) -> f32 {
@@ -6420,6 +6425,15 @@ mod tests {
                     assert_eq!(total, point(direction * pages * 83, direction * pages * 25));
                 }
             }
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn smooth_wheel_page_scroll_moves_one_page_per_notch() {
+        let page = u32::MAX as f32;
+        for (lines, speed, rows) in [(page, 1., 24.), (-page, 2., -24.), (page / 4., 1., 6.), (3., 1., 3.), (-3., 2., -6.), (0.5, 1., 0.5)] {
+            assert_eq!(super::smooth_wheel_rows(lines, 24, speed), rows);
         }
     }
 
